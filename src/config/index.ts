@@ -18,32 +18,119 @@ export interface IBotRule {
   rule: string | null;
 }
 
+export type ConnectionState =
+  | "starting"
+  | "waiting_qr"
+  | "connected"
+  | "error"
+  | "disconnected";
+
+export interface IConnectionError {
+  code: string;
+  message: string;
+  hint: string;
+  detail: string | null;
+  at: string;
+}
+
+export interface IConnectionSnapshot {
+  state: ConnectionState;
+  status: string;
+  statusLabel: string;
+  isLoged: boolean;
+  qrAvailable: boolean;
+  qrGeneratedAt: string | null;
+  startedAt: string;
+  lastStatusAt: string;
+  uptimeSeconds: number;
+  attempts: number;
+  initializing: boolean;
+  session: string;
+  lastError: IConnectionError | null;
+  environment: {
+    docker: boolean;
+    chromiumPath: string | null;
+    geminiConfigured: boolean;
+    deepseekConfigured: boolean;
+    nodeVersion: string;
+    baseUrl: string | null;
+  };
+  profile: {
+    profileDir: string;
+    lockPresent: boolean;
+    tokensPresent: boolean;
+  };
+}
+
+export interface IConnectResponse extends IConnectionSnapshot {
+  qrCode: string | null;
+}
+
+export interface IDiagnostics {
+  generatedAt: string;
+  uptimeSeconds: number;
+  nodeVersion: string;
+  platform: string;
+  pid: number;
+  environment: {
+    nodeEnv: string | null;
+    baseUrl: string | null;
+    databaseUrl: string | null;
+    docker: boolean;
+    chromiumPath: string | null;
+    geminiConfigured: boolean;
+    deepseekConfigured: boolean;
+  };
+  profile: {
+    profileDir: string;
+    lockPresent: boolean;
+    tokensPresent: boolean;
+  };
+  database: {
+    ok: boolean;
+    error: string | null;
+  };
+  connection: IConnectionSnapshot;
+}
+
 export class Api {
   api: AxiosInstance; // Tipagem correta para a instância do Axios
 
   constructor() {
     this.api = axios.create({
       baseURL: process.env.NEXT_PUBLIC_API_URL,
-      timeout: 10 * 60 * 1000,
+      timeout: 30 * 1000,
       headers: { "X-Custom-Header": "foobar" },
     });
   }
 
   // --- MÉTODOS DE CONEXÃO ---
-  async getQrcode() {
-    return await this.api.get("connect");
+  async getQrcode(): Promise<IConnectResponse> {
+    const response = await this.api.get<IConnectResponse>("connect", {
+      timeout: 20 * 1000,
+    });
+    return response.data;
   }
 
-  async getStatus() {
-    return await this.api.get("status");
+  async getStatus(): Promise<IConnectionSnapshot> {
+    const response = await this.api.get<IConnectionSnapshot>("status", {
+      timeout: 15 * 1000,
+    });
+    return response.data;
   }
 
-  async desconnect() {
-    try {
-      return await this.api.get("disconnect");
-    } catch (e) {
-      return e;
-    }
+  async getDiagnostics(): Promise<IDiagnostics> {
+    const response = await this.api.get<IDiagnostics>("diagnostics", {
+      timeout: 20 * 1000,
+    });
+    return response.data;
+  }
+
+  async disconnect(): Promise<IConnectionSnapshot> {
+    const response = await this.api.get<IConnectionSnapshot>("disconnect", {
+      timeout: 30 * 1000,
+    });
+    return response.data;
   }
 
   // --- MÉTODOS DE RESTRIÇÃO ---
