@@ -239,6 +239,13 @@ export default function ConnectionDiagnosticsPanel({
             mono
           />
           <InfoRow
+            label="wppconnect / WA-JS"
+            value={`${snapshot?.environment.wppconnectVersion ?? "—"} / ${
+              snapshot?.environment.waJsVersion ?? "—"
+            }`}
+            mono
+          />
+          <InfoRow
             label="Modo Docker"
             value={
               snapshot?.environment.docker

@@ -54,6 +54,8 @@ export interface IConnectionSnapshot {
     deepseekConfigured: boolean;
     nodeVersion: string;
     baseUrl: string | null;
+    wppconnectVersion: string | null;
+    waJsVersion: string | null;
   };
   profile: {
     profileDir: string;
@@ -80,6 +82,8 @@ export interface IDiagnostics {
     chromiumPath: string | null;
     geminiConfigured: boolean;
     deepseekConfigured: boolean;
+    wppconnectVersion: string | null;
+    waJsVersion: string | null;
   };
   profile: {
     profileDir: string;
