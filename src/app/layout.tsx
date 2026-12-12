@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import "../styles/index.css";
-import Header from "@/components/Header";
+import AppShell from "@/components/AppShell";
 
 export const metadata: Metadata = {
   title: "Automação whatsapp",
@@ -19,8 +19,7 @@ export default function RootLayout({
   return (
     <html lang="pt-BR">
       <body>
-        <Header />
-        {children}
+        <AppShell>{children}</AppShell>
       </body>
     </html>
   );
