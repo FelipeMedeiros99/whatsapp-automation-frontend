@@ -18,6 +18,7 @@ const friendlyNames: { [key: string]: string } = {
   transferPhrase: "Frase de Transferência Padrão",
   dbCleanupDays: "Dias para Limpeza do Banco",
   responseDelay: "Delay da Resposta (em segundos)",
+  botEnabled: "Bot globalmente ativo (1 = sim, 0 = não)",
 };
 
 export default function RestrictionPage() {

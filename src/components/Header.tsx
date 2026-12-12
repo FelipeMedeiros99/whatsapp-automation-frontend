@@ -3,7 +3,8 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { IoClose, IoMenu } from "react-icons/io5";
+import { IoClose, IoMenu, IoPower } from "react-icons/io5";
+import { api } from "@/config";
 
 export default function Header() {
   const links = [
@@ -14,7 +15,43 @@ export default function Header() {
     { to: "/restriction", key: "Configurações" },
   ];
   const [isRightBarVisible, setIsRightBarVisible] = useState(false);
+  const [botEnabled, setBotEnabled] = useState<boolean | null>(null);
+  const [isSavingBot, setIsSavingBot] = useState(false);
   const rightRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    api
+      .getBotStatus()
+      .then((status) => setBotEnabled(status.enabled))
+      .catch(() => setBotEnabled(null));
+  }, []);
+
+  async function toggleBot() {
+    if (botEnabled === null || isSavingBot) return;
+
+    if (
+      botEnabled &&
+      !window.confirm(
+        "Pausar o bot? O WhatsApp continuará conectado, mas nenhuma resposta automática será enviada.",
+      )
+    ) {
+      return;
+    }
+
+    const next = !botEnabled;
+    setBotEnabled(next);
+    setIsSavingBot(true);
+
+    try {
+      const status = await api.setBotStatus(next);
+      setBotEnabled(status.enabled);
+    } catch {
+      setBotEnabled(!next);
+      window.alert("Falha ao alterar o status global do bot.");
+    } finally {
+      setIsSavingBot(false);
+    }
+  }
 
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
@@ -38,10 +75,6 @@ export default function Header() {
           style={{ objectFit: "contain" }}
         />
       </div>
-      <IoMenu
-        className="text-3xl cursor-pointer md:hidden"
-        onClick={() => setIsRightBarVisible((prev) => !prev)}
-      />
       <nav className="hidden md:flex space-x-6">
         {links.map((link) => (
           <Link
@@ -53,6 +86,40 @@ export default function Header() {
           </Link>
         ))}
       </nav>
+
+      <div className="flex items-center gap-3">
+        {botEnabled !== null && (
+          <button
+            type="button"
+            onClick={toggleBot}
+            disabled={isSavingBot}
+            title={
+              botEnabled
+                ? "Pausar respostas automáticas (WhatsApp continua conectado)"
+                : "Reativar respostas automáticas"
+            }
+            className={`flex items-center gap-2 rounded-full border px-3 py-1.5 text-sm font-semibold transition-colors disabled:opacity-60 ${
+              botEnabled
+                ? "border-green-200 bg-green-50 text-green-700 hover:bg-green-100"
+                : "border-red-200 bg-red-50 text-red-700 hover:bg-red-100"
+            }`}
+          >
+            <IoPower className="text-base" />
+            <span className="hidden sm:inline">
+              {isSavingBot
+                ? "Alterando..."
+                : botEnabled
+                  ? "Bot ativo"
+                  : "Bot pausado"}
+            </span>
+          </button>
+        )}
+
+        <IoMenu
+          className="text-3xl cursor-pointer md:hidden"
+          onClick={() => setIsRightBarVisible((prev) => !prev)}
+        />
+      </div>
 
       <div
         ref={rightRef}

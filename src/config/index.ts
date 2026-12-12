@@ -282,6 +282,19 @@ export class Api {
     }
   }
 
+  // --- BOT GLOBAL ---
+  async getBotStatus(): Promise<{ enabled: boolean }> {
+    const response = await this.api.get<{ enabled: boolean }>("bot-status/");
+    return response.data;
+  }
+
+  async setBotStatus(enabled: boolean): Promise<{ enabled: boolean }> {
+    const response = await this.api.put<{ enabled: boolean }>("bot-status/", {
+      enabled,
+    });
+    return response.data;
+  }
+
   async getBotRules(): Promise<IBotRule[]> {
     try {
       const response = await this.api.get("bot-rules/");
