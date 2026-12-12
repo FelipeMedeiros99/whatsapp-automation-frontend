@@ -51,6 +51,19 @@ export interface IMessageTriggerPayload {
   messages: { text: string; delaySeconds: number }[];
 }
 
+export interface IDevContact {
+  number: string;
+  name: string | null;
+  timestamp: string;
+  isBotStoped: boolean;
+}
+
+export interface IDevContactsResponse {
+  devMode: boolean;
+  contacts: IDevContact[];
+  allowedNumbers: string[];
+}
+
 export interface IBotRulePayload {
   title: string;
   description?: string | null;
@@ -218,6 +231,19 @@ export class Api {
       console.log("Erro ao atualizar restrições: ", e);
       return null;
     }
+  }
+
+  // --- MODO DESENVOLVIMENTO ---
+  async getDevContacts(): Promise<IDevContactsResponse> {
+    const response = await this.api.get<IDevContactsResponse>("dev/contacts/");
+    return response.data;
+  }
+
+  async saveDevContacts(numbers: string[]): Promise<IDevContactsResponse> {
+    const response = await this.api.put<IDevContactsResponse>("dev/contacts/", {
+      numbers,
+    });
+    return response.data;
   }
 
   // --- GATILHOS / CADÊNCIAS ---

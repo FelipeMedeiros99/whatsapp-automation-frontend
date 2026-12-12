@@ -12,6 +12,7 @@ import {
   FiMenu,
   FiPower,
   FiSettings,
+  FiTerminal,
   FiUsers,
   FiX,
   FiZap,
@@ -139,6 +140,14 @@ export default function Sidebar({
     return to === "/" ? pathname === "/" : pathname.startsWith(to);
   }
 
+  const isDevMode = process.env.NEXT_PUBLIC_DEV_MODE === "true";
+  const visibleLinks = isDevMode
+    ? [
+        ...links,
+        { to: "/dev", label: "Modo dev", icon: FiTerminal },
+      ]
+    : links;
+
   function renderNavigation(isCollapsed: boolean) {
     return (
       <nav
@@ -146,7 +155,7 @@ export default function Sidebar({
           isCollapsed ? "p-2" : "p-3"
         }`}
       >
-        {links.map(({ to, label, icon: Icon }) => {
+        {visibleLinks.map(({ to, label, icon: Icon }) => {
           const active = isActive(to);
 
           return (

@@ -19,6 +19,7 @@ const friendlyNames: { [key: string]: string } = {
   dbCleanupDays: "Dias para Limpeza do Banco",
   responseDelay: "Delay da Resposta (em segundos)",
   botEnabled: "Bot globalmente ativo (1 = sim, 0 = não)",
+  devAllowedContacts: "Contatos permitidos no modo dev (JSON)",
 };
 
 export default function RestrictionPage() {
