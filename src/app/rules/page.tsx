@@ -1,7 +1,22 @@
 "use client";
 
-import { useEffect, useState, useCallback, FormEvent } from "react";
+import {
+  useEffect,
+  useState,
+  useCallback,
+  FormEvent,
+  useRef,
+} from "react";
 import { api, IBotRule } from "../../config"; // Ajuste o path
+
+const EMPTY_FORM = {
+  title: "",
+  description: "",
+  rule: "",
+  imageId: null as number | null,
+  imageEnabled: true,
+  imageCooldownHours: 24,
+};
 
 export default function BotRulesPage() {
   // Estados da Listagem
@@ -14,11 +29,13 @@ export default function BotRulesPage() {
   const [editingRuleId, setEditingRuleId] = useState<number | null>(null);
 
   // Estado controlado do formulário
-  const [formData, setFormData] = useState({
-    title: "",
-    description: "",
-    rule: "",
-  });
+  const [formData, setFormData] = useState(EMPTY_FORM);
+  const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [mediaPreview, setMediaPreview] = useState<string | null>(null);
+  const [imageError, setImageError] = useState<string | null>(null);
+  const [isUploadingImage, setIsUploadingImage] = useState(false);
+  const imageInputRef = useRef<HTMLInputElement>(null);
+  const previewObjectUrlRef = useRef<string | null>(null);
 
   // --- CARREGAMENTO INICIAL ---
   const fetchRules = useCallback(async () => {
@@ -32,9 +49,28 @@ export default function BotRulesPage() {
     fetchRules();
   }, [fetchRules]);
 
+  useEffect(() => {
+    return () => {
+      if (previewObjectUrlRef.current) {
+        URL.revokeObjectURL(previewObjectUrlRef.current);
+      }
+    };
+  }, []);
+
+  function revokePreview() {
+    if (previewObjectUrlRef.current) {
+      URL.revokeObjectURL(previewObjectUrlRef.current);
+      previewObjectUrlRef.current = null;
+    }
+  }
+
   // --- HANDLERS DO MODAL ---
   const openModalForCreate = () => {
-    setFormData({ title: "", description: "", rule: "" });
+    setFormData(EMPTY_FORM);
+    revokePreview();
+    setSelectedFile(null);
+    setMediaPreview(null);
+    setImageError(null);
     setEditingRuleId(null);
     setIsModalOpen(true);
   };
@@ -44,16 +80,49 @@ export default function BotRulesPage() {
       title: rule.title,
       description: rule.description || "",
       rule: rule.rule || "",
+      imageId: rule.imageId,
+      imageEnabled: rule.imageEnabled,
+      imageCooldownHours: rule.imageCooldownHours,
     });
+    revokePreview();
+    setSelectedFile(null);
+    setMediaPreview(rule.image?.url ?? null);
+    setImageError(null);
     setEditingRuleId(rule.id);
     setIsModalOpen(true);
   };
 
   const closeModal = () => {
     setIsModalOpen(false);
-    setFormData({ title: "", description: "", rule: "" });
+    setFormData(EMPTY_FORM);
+    revokePreview();
+    setSelectedFile(null);
+    setMediaPreview(null);
+    setImageError(null);
     setEditingRuleId(null);
   };
+
+  function handleImageUpload(event: React.ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    if (!file) return;
+
+    revokePreview();
+    const previewUrl = URL.createObjectURL(file);
+    previewObjectUrlRef.current = previewUrl;
+    setMediaPreview(previewUrl);
+    setSelectedFile(file);
+    setFormData((current) => ({ ...current, imageId: null }));
+    setImageError(null);
+
+    if (imageInputRef.current) imageInputRef.current.value = "";
+  }
+
+  function handleRemoveImage() {
+    revokePreview();
+    setSelectedFile(null);
+    setMediaPreview(null);
+    setFormData((current) => ({ ...current, imageId: null }));
+  }
 
   // --- HANDLERS DE CRUD ---
   const handleSubmit = async (e: FormEvent) => {
@@ -65,36 +134,63 @@ export default function BotRulesPage() {
     }
 
     setIsSubmitting(true);
+    let uploadedMediaId: number | null = null;
 
-    const payload = {
-      title: formData.title,
-      description: formData.description || null,
-      rule: formData.rule || null,
-    };
+    try {
+      let imageId = formData.imageId;
 
-    if (editingRuleId) {
-      // Atualização
-      const updated = await api.updateBotRule(editingRuleId, payload);
-      if (updated) {
-        setRules((prev) =>
-          prev.map((r) => (r.id === editingRuleId ? { ...r, ...payload } : r)),
-        );
-        closeModal();
-      } else {
-        alert("Erro ao atualizar. Verifique se o título já existe.");
+      if (selectedFile) {
+        setIsUploadingImage(true);
+        const uploaded = await api.uploadMedia(selectedFile);
+        uploadedMediaId = uploaded.id;
+        imageId = uploaded.id;
       }
-    } else {
-      // Criação
-      const created = await api.createBotRule(payload);
-      if (created) {
-        setRules((prev) => [...prev, created]);
-        closeModal();
+
+      const payload = {
+        title: formData.title,
+        description: formData.description || null,
+        rule: formData.rule || null,
+        imageId,
+        imageEnabled: formData.imageEnabled,
+        imageCooldownHours: Number(formData.imageCooldownHours) || 0,
+      };
+
+      if (editingRuleId) {
+        const updated = await api.updateBotRule(editingRuleId, payload);
+        if (updated) {
+          setRules((prev) =>
+            prev.map((rule) => (rule.id === editingRuleId ? updated : rule)),
+          );
+          closeModal();
+        } else {
+          if (uploadedMediaId) {
+            await api.deleteMedia(uploadedMediaId).catch(() => undefined);
+          }
+          alert("Erro ao atualizar. Verifique se o título já existe.");
+        }
       } else {
-        alert("Erro ao criar. O título pode já estar em uso.");
+        const created = await api.createBotRule(payload);
+        if (created) {
+          setRules((prev) => [...prev, created]);
+          closeModal();
+        } else {
+          if (uploadedMediaId) {
+            await api.deleteMedia(uploadedMediaId).catch(() => undefined);
+          }
+          alert("Erro ao criar. O título pode já estar em uso.");
+        }
       }
+    } catch (error) {
+      if (uploadedMediaId) {
+        await api.deleteMedia(uploadedMediaId).catch(() => undefined);
+      }
+      setImageError(
+        error instanceof Error ? error.message : "Falha ao enviar a imagem.",
+      );
+    } finally {
+      setIsUploadingImage(false);
+      setIsSubmitting(false);
     }
-
-    setIsSubmitting(false);
   };
 
   const handleDelete = async (id: number) => {
@@ -169,6 +265,13 @@ export default function BotRulesPage() {
                 >
                   <td className="px-6 py-5 font-medium text-gray-900 align-top max-w-[250px]">
                     {rule.title}
+                    {rule.image && (
+                      <img
+                        src={rule.image.url}
+                        alt="Imagem da regra"
+                        className="mt-2 h-12 w-20 rounded border border-gray-200 object-cover"
+                      />
+                    )}
                   </td>
                   <td className="px-6 py-5 text-gray-700 align-top whitespace-pre-wrap max-w-2xl leading-relaxed">
                     {rule.description || (
@@ -289,7 +392,7 @@ export default function BotRulesPage() {
                   htmlFor="rule"
                   className="block text-base font-bold text-gray-800 mb-2"
                 >
-                  Conteúdo da Regra (Prompt Bruto)
+                  Conteúdo da Regra (conhecimento e mensagem da imagem)
                 </label>
                 <textarea
                   id="rule"
@@ -300,6 +403,107 @@ export default function BotRulesPage() {
                   }
                   className="w-full flex-1 rounded-lg border border-gray-300 px-5 py-4 text-base text-gray-900 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/50 transition-colors shadow-sm resize-none leading-relaxed"
                 />
+                <p className="mt-2 text-xs text-gray-500">
+                  Quando a regra tiver imagem, este conteúdo é a base da
+                  legenda. Se houver link, escreva-o aqui.
+                </p>
+              </div>
+
+              <div className="rounded-xl border border-gray-200 p-5">
+                <h3 className="text-base font-bold text-gray-800">
+                  Imagem da regra (opcional)
+                </h3>
+                <p className="mt-1 text-sm text-gray-500">
+                  A IA pode enviar esta imagem quando usar a regra. O envio
+                  respeita o cooldown; ela pode reativar com resend quando o
+                  cliente pedir para reenviar.
+                </p>
+
+                <div className="mt-3 flex flex-wrap items-center gap-3">
+                  <label className="cursor-pointer rounded-md border border-gray-300 bg-white px-3 py-2 text-xs font-semibold text-gray-700 hover:bg-gray-100">
+                    {isUploadingImage
+                      ? "Enviando imagem..."
+                      : mediaPreview
+                        ? "Trocar imagem"
+                        : "Escolher imagem"}
+                    <input
+                      ref={imageInputRef}
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp"
+                      onChange={handleImageUpload}
+                      disabled={isUploadingImage}
+                      className="hidden"
+                    />
+                  </label>
+
+                  {mediaPreview && (
+                    <>
+                      <img
+                        src={mediaPreview}
+                        alt="Pré-visualização da imagem"
+                        className="h-16 w-24 rounded border border-gray-200 object-cover"
+                      />
+                      <button
+                        type="button"
+                        onClick={handleRemoveImage}
+                        className="text-xs font-normal text-red-600 hover:text-red-800"
+                      >
+                        remover imagem
+                      </button>
+                    </>
+                  )}
+                </div>
+
+                {imageError && (
+                  <p className="mt-2 text-xs text-red-600">{imageError}</p>
+                )}
+
+                <p className="mt-2 text-xs text-gray-500">
+                  A imagem é enviada ao salvar. Trocar/remover a imagem ou
+                  excluir a regra apaga o arquivo do servidor.
+                </p>
+
+                <p className="mt-3 rounded-md bg-blue-50 p-3 text-xs text-blue-800">
+                  A legenda da imagem usa o <strong>conteúdo da regra</strong>{" "}
+                  como base. A IA pode adaptar o texto com o contexto da
+                  conversa.
+                </p>
+
+                <div className="mt-4 flex flex-wrap items-end gap-6">
+                  <label className="flex flex-col gap-1 text-sm font-medium text-gray-700">
+                    Cooldown da imagem (horas)
+                    <input
+                      type="number"
+                      min={0}
+                      value={formData.imageCooldownHours}
+                      onChange={(event) =>
+                        setFormData((current) => ({
+                          ...current,
+                          imageCooldownHours:
+                            Number(event.target.value) || 0,
+                        }))
+                      }
+                      className="w-32 rounded-md border border-gray-300 px-3 py-2 text-sm"
+                    />
+                    <span className="text-xs font-normal text-gray-500">
+                      0 desativa o cooldown.
+                    </span>
+                  </label>
+
+                  <label className="flex items-center gap-2 pb-6 text-sm font-medium text-gray-700">
+                    <input
+                      type="checkbox"
+                      checked={formData.imageEnabled}
+                      onChange={(event) =>
+                        setFormData((current) => ({
+                          ...current,
+                          imageEnabled: event.target.checked,
+                        }))
+                      }
+                    />
+                    Enviar imagem quando esta regra for usada
+                  </label>
+                </div>
               </div>
 
               <div className="mt-4 flex justify-end gap-4 pt-6 border-t border-gray-200 shrink-0">
@@ -313,10 +517,14 @@ export default function BotRulesPage() {
                 </button>
                 <button
                   type="submit"
-                  disabled={isSubmitting}
+                  disabled={isSubmitting || isUploadingImage}
                   className="px-8 py-3 text-base font-semibold text-white bg-blue-600 rounded-lg hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-600 transition-colors shadow-sm disabled:opacity-60 disabled:cursor-not-allowed flex items-center"
                 >
-                  {isSubmitting ? "Salvando..." : "Salvar Regra"}
+                  {isUploadingImage
+                    ? "Enviando imagem..."
+                    : isSubmitting
+                      ? "Salvando..."
+                      : "Salvar Regra"}
                 </button>
               </div>
             </form>

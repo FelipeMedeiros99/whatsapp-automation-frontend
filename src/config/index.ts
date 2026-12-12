@@ -16,6 +16,19 @@ export interface IBotRule {
   title: string;
   description: string | null;
   rule: string | null;
+  imageId: number | null;
+  image: IMediaAsset | null;
+  imageEnabled: boolean;
+  imageCooldownHours: number;
+}
+
+export interface IBotRulePayload {
+  title: string;
+  description?: string | null;
+  rule?: string | null;
+  imageId?: number | null;
+  imageEnabled?: boolean;
+  imageCooldownHours?: number;
 }
 
 export type ConnectionState =
@@ -95,6 +108,19 @@ export interface IDiagnostics {
     error: string | null;
   };
   connection: IConnectionSnapshot;
+}
+
+export interface IMediaAsset {
+  id: number;
+  key: string | null;
+  filename: string;
+  url: string;
+  mime: string;
+  sizeBytes: number;
+  originalName: string | null;
+  alt: string | null;
+  enabled: boolean;
+  createdAt: string;
 }
 
 export class Api {
@@ -266,7 +292,7 @@ export class Api {
     }
   }
 
-  async createBotRule(data: Omit<IBotRule, "id">): Promise<IBotRule | null> {
+  async createBotRule(data: IBotRulePayload): Promise<IBotRule | null> {
     try {
       const response = await this.api.post("bot-rules/", data);
       return response.data;
@@ -278,7 +304,7 @@ export class Api {
 
   async updateBotRule(
     id: number,
-    data: Partial<IBotRule>,
+    data: Partial<IBotRulePayload>,
   ): Promise<IBotRule | null> {
     try {
       const response = await this.api.put(`bot-rules/${id}`, data);
@@ -297,6 +323,32 @@ export class Api {
       console.error(`Erro ao deletar regra ${id}: `, e);
       return false;
     }
+  }
+
+  // --- MÍDIA ---
+  async uploadMedia(
+    file: File,
+    data?: { key?: string; alt?: string },
+  ): Promise<IMediaAsset> {
+    const formData = new FormData();
+    formData.append("file", file);
+    if (data?.key) formData.append("key", data.key);
+    if (data?.alt) formData.append("alt", data.alt);
+
+    const response = await this.api.post<IMediaAsset>("media/", formData);
+    return response.data;
+  }
+
+  async updateMedia(
+    id: number,
+    data: { key?: string | null; alt?: string | null; enabled?: boolean },
+  ): Promise<IMediaAsset> {
+    const response = await this.api.put<IMediaAsset>(`media/${id}`, data);
+    return response.data;
+  }
+
+  async deleteMedia(id: number): Promise<void> {
+    await this.api.delete(`media/${id}`);
   }
 }
 
