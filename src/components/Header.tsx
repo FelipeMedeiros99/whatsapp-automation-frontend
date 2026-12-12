@@ -11,7 +11,7 @@ export default function Header() {
     { to: "/", key: "Conectar" },
     { to: "/rules", key: "Regras da IA" },
     { to: "/contacts", key: "Contatos" },
-    { to: "/default_messages", key: "Configurar mensagens" },
+    { to: "/default_messages", key: "Gatilhos" },
     { to: "/restriction", key: "Configurações" },
   ];
   const [isRightBarVisible, setIsRightBarVisible] = useState(false);

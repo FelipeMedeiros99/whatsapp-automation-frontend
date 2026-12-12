@@ -22,6 +22,35 @@ export interface IBotRule {
   imageCooldownHours: number;
 }
 
+export type TriggerDirection = "inbound" | "outbound" | "both";
+export type TriggerMatchMode = "contains" | "exact";
+
+export interface ITriggerMessage {
+  id?: number;
+  text: string;
+  delaySeconds: number;
+  position?: number;
+}
+
+export interface IMessageTrigger {
+  id: number;
+  name: string | null;
+  phrase: string;
+  matchMode: TriggerMatchMode;
+  direction: TriggerDirection;
+  enabled: boolean;
+  messages: ITriggerMessage[];
+}
+
+export interface IMessageTriggerPayload {
+  name?: string | null;
+  phrase: string;
+  matchMode: TriggerMatchMode;
+  direction: TriggerDirection;
+  enabled: boolean;
+  messages: { text: string; delaySeconds: number }[];
+}
+
 export interface IBotRulePayload {
   title: string;
   description?: string | null;
@@ -191,57 +220,52 @@ export class Api {
     }
   }
 
-  // --- MÉTODOS DE MENSAGENS PADRÃO (ADICIONADOS) ---
-
-  async getDefaultMessages() {
+  // --- GATILHOS / CADÊNCIAS ---
+  async getTriggers(): Promise<IMessageTrigger[]> {
     try {
-      const response: AxiosResponse = await this.api.get("default_messages/");
-      // Retornamos apenas os dados (o array de mensagens)
+      const response = await this.api.get<IMessageTrigger[]>("triggers/");
       return response.data;
     } catch (e) {
-      console.log("Erro ao buscar mensagens padrão: ", e);
+      console.error("Erro ao buscar gatilhos: ", e);
+      return [];
+    }
+  }
+
+  async createTrigger(
+    data: IMessageTriggerPayload,
+  ): Promise<IMessageTrigger | null> {
+    try {
+      const response = await this.api.post<IMessageTrigger>("triggers/", data);
+      return response.data;
+    } catch (e) {
+      console.error("Erro ao criar gatilho: ", e);
       return null;
     }
   }
 
-  async addDefaultMessage(data: { message: string }) {
+  async updateTrigger(
+    id: number,
+    data: IMessageTriggerPayload,
+  ): Promise<IMessageTrigger | null> {
     try {
-      // POST /default_messages/
-      const response: AxiosResponse = await this.api.post(
-        "default_messages/",
+      const response = await this.api.put<IMessageTrigger>(
+        `triggers/${id}`,
         data,
       );
-      return response;
+      return response.data;
     } catch (e) {
-      console.log("Erro ao adicionar mensagem padrão: ", e);
-      throw e;
+      console.error(`Erro ao atualizar gatilho ${id}: `, e);
+      return null;
     }
   }
 
-  async updateMessages(id: number, data: { message: string }) {
+  async deleteTrigger(id: number): Promise<boolean> {
     try {
-      // PUT /default_messages/:id
-      const response: AxiosResponse = await this.api.put(
-        `default_messages/${id}`,
-        data,
-      );
-      return response;
+      await this.api.delete(`triggers/${id}`);
+      return true;
     } catch (e) {
-      console.log("Erro ao atualizar mensagem padrão: ", e);
-      throw e;
-    }
-  }
-
-  async deleteDefaultMessage(id: number) {
-    try {
-      // DELETE /whatsapp/default_messages/:id
-      const response: AxiosResponse = await this.api.delete(
-        `default_messages/${id}`,
-      );
-      return response;
-    } catch (e) {
-      console.log("Erro ao deletar mensagem padrão: ", e);
-      throw e;
+      console.error(`Erro ao deletar gatilho ${id}: `, e);
+      return false;
     }
   }
 
