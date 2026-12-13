@@ -55,6 +55,31 @@ const previewComponents: Components = {
   hr: () => <hr className="my-3 border-gray-200" />,
 };
 
+export function MarkdownPreview({
+  value,
+  className,
+}: {
+  value: string;
+  className?: string;
+}) {
+  return (
+    <div
+      className={cx(
+        "text-sm leading-relaxed text-gray-800",
+        className,
+      )}
+    >
+      {value.trim() ? (
+        <ReactMarkdown components={previewComponents}>
+          {value}
+        </ReactMarkdown>
+      ) : (
+        <p className="text-sm text-gray-400">Nada para visualizar.</p>
+      )}
+    </div>
+  );
+}
+
 export function MarkdownEditor({
   id,
   value,
@@ -73,7 +98,9 @@ export function MarkdownEditor({
   className?: string;
 }) {
   const textareaRef = useRef<HTMLTextAreaElement>(null);
-  const [showPreview, setShowPreview] = useState(false);
+  const [showPreview, setShowPreview] = useState(() =>
+    Boolean(value.trim()),
+  );
 
   function applyFormat(prefix: string, suffix: string, placeholder: string) {
     const textarea = textareaRef.current;
@@ -214,15 +241,10 @@ export function MarkdownEditor({
       </div>
 
       {showPreview ? (
-        <div className="min-h-[180px] px-4 py-3 text-sm leading-relaxed text-gray-800">
-          {value.trim() ? (
-            <ReactMarkdown components={previewComponents}>
-              {value}
-            </ReactMarkdown>
-          ) : (
-            <p className="text-sm text-gray-400">Nada para visualizar.</p>
-          )}
-        </div>
+        <MarkdownPreview
+          value={value}
+          className="min-h-[180px] px-4 py-3"
+        />
       ) : (
         <textarea
           ref={textareaRef}

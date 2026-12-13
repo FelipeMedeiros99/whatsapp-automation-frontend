@@ -11,6 +11,7 @@ import {
 import {
   api,
   IBotRule,
+  IBotRuleSuggestion,
   IRuleCategory,
   RuleCategoryColor,
 } from "../../config";
@@ -27,7 +28,7 @@ import {
   Switch,
   Textarea,
 } from "@/components/ui";
-import { MarkdownEditor } from "@/components/MarkdownEditor";
+import { MarkdownEditor, MarkdownPreview } from "@/components/MarkdownEditor";
 
 const EMPTY_FORM = {
   title: "",
@@ -82,6 +83,17 @@ export default function BotRulesPage() {
   const [isUploadingImage, setIsUploadingImage] = useState(false);
   const imageInputRef = useRef<HTMLInputElement>(null);
   const previewObjectUrlRef = useRef<string | null>(null);
+
+  const [isSuggesting, setIsSuggesting] = useState(false);
+  const [suggestionError, setSuggestionError] = useState<string | null>(null);
+  const [suggestion, setSuggestion] = useState<IBotRuleSuggestion | null>(null);
+  const [suggestionSource, setSuggestionSource] = useState({
+    title: "",
+    description: "",
+    rule: "",
+    categoryId: null as number | null,
+  });
+  const suggestionRequestId = useRef(0);
 
   const [isCategoryModalOpen, setIsCategoryModalOpen] = useState(false);
   const [editingCategoryId, setEditingCategoryId] = useState<number | null>(
@@ -164,6 +176,9 @@ export default function BotRulesPage() {
     setSelectedFile(null);
     setMediaPreview(null);
     setImageError(null);
+    setSuggestion(null);
+    setSuggestionError(null);
+    setSuggestionSource({ title: "", description: "", rule: "", categoryId: null });
     setEditingRuleId(null);
     setIsModalOpen(true);
   };
@@ -182,17 +197,25 @@ export default function BotRulesPage() {
     setSelectedFile(null);
     setMediaPreview(rule.image?.url ?? null);
     setImageError(null);
+    setSuggestion(null);
+    setSuggestionError(null);
+    setSuggestionSource({ title: "", description: "", rule: "", categoryId: null });
     setEditingRuleId(rule.id);
     setIsModalOpen(true);
   };
 
   const closeModal = () => {
+    suggestionRequestId.current += 1;
     setIsModalOpen(false);
     setFormData(EMPTY_FORM);
     revokePreview();
     setSelectedFile(null);
     setMediaPreview(null);
     setImageError(null);
+    setIsSuggesting(false);
+    setSuggestion(null);
+    setSuggestionError(null);
+    setSuggestionSource({ title: "", description: "", rule: "", categoryId: null });
     setEditingRuleId(null);
   };
 
@@ -216,6 +239,68 @@ export default function BotRulesPage() {
     setSelectedFile(null);
     setMediaPreview(null);
     setFormData((current) => ({ ...current, imageId: null }));
+  }
+
+  async function requestSuggestion() {
+    if (
+      !formData.title.trim() &&
+      !formData.description.trim() &&
+      !formData.rule.trim()
+    ) {
+      setSuggestionError(
+        "Preencha ao menos o título ou o conteúdo da regra antes de pedir uma recomendação.",
+      );
+      return;
+    }
+
+    const requestId = ++suggestionRequestId.current;
+    const source = {
+      title: formData.title,
+      description: formData.description,
+      rule: formData.rule,
+      categoryId: formData.categoryId,
+    };
+    setSuggestionSource(source);
+    setIsSuggesting(true);
+    setSuggestionError(null);
+
+    try {
+      const result = await api.suggestBotRule({
+        id: editingRuleId ?? undefined,
+        title: source.title,
+        description: source.description || null,
+        rule: source.rule || null,
+        categoryId: source.categoryId,
+      });
+
+      if (requestId !== suggestionRequestId.current) return;
+      setSuggestion(result);
+    } catch (error) {
+      if (requestId !== suggestionRequestId.current) return;
+      setSuggestionError(
+        error instanceof Error
+          ? error.message
+          : "Falha ao gerar a recomendação da IA.",
+      );
+    } finally {
+      if (requestId === suggestionRequestId.current) {
+        setIsSuggesting(false);
+      }
+    }
+  }
+
+  function acceptSuggestion() {
+    if (!suggestion) return;
+
+    setFormData((current) => ({
+      ...current,
+      title: suggestion.title,
+      description: suggestion.description ?? "",
+      rule: suggestion.rule,
+      categoryId: suggestion.categoryId ?? current.categoryId,
+    }));
+    setSuggestion(null);
+    setSuggestionError(null);
   }
 
   const handleSubmit = async (e: FormEvent) => {
@@ -656,6 +741,42 @@ export default function BotRulesPage() {
         size="xl"
       >
         <form onSubmit={handleSubmit} className="flex flex-col gap-5">
+          <div className="flex flex-col gap-3 rounded-xl border border-blue-200 bg-blue-50 p-4 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <p className="text-sm font-semibold text-blue-900">
+                Auxílio da IA
+              </p>
+              <p className="mt-0.5 text-xs text-blue-700">
+                Peça uma revisão do título, da descrição e do conteúdo. Você
+                decide se aceita ou mantém o texto atual.
+              </p>
+            </div>
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={requestSuggestion}
+              disabled={
+                isSuggesting ||
+                isSubmitting ||
+                (!formData.title.trim() &&
+                  !formData.description.trim() &&
+                  !formData.rule.trim())
+              }
+              className="shrink-0"
+            >
+              {isSuggesting ? "Gerando recomendação..." : "Gerar recomendação da IA"}
+            </Button>
+          </div>
+
+          {suggestionError && (
+            <div
+              className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700"
+              role="alert"
+            >
+              {suggestionError}
+            </div>
+          )}
+
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label="Título" required htmlFor="title">
               <Input
@@ -856,6 +977,109 @@ export default function BotRulesPage() {
             </Button>
           </div>
         </form>
+      </Modal>
+
+      <Modal
+        open={Boolean(suggestion)}
+        onClose={() => setSuggestion(null)}
+        title="Recomendação da IA"
+        description="Compare o texto atual com a sugestão. Nada é alterado até você aceitar."
+        size="xl"
+      >
+        {suggestion && (
+          <div className="space-y-5">
+            {suggestion.notes.length > 0 && (
+              <div className="rounded-xl border border-blue-200 bg-blue-50 p-4">
+                <h3 className="text-sm font-semibold text-blue-900">
+                  O que a IA melhorou
+                </h3>
+                <ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-blue-800">
+                  {suggestion.notes.map((note, index) => (
+                    <li key={index}>{note}</li>
+                  ))}
+                </ul>
+              </div>
+            )}
+
+            <div className="grid gap-4 lg:grid-cols-2">
+              <div className="rounded-xl border border-gray-200 p-4">
+                <h3 className="text-xs font-semibold uppercase tracking-wide text-gray-500">
+                  Antes
+                </h3>
+                <div className="mt-3 space-y-3">
+                  <Field label="Título">
+                    <p className="rounded-lg bg-gray-50 p-3 text-sm text-gray-800">
+                      {suggestionSource.title || "—"}
+                    </p>
+                  </Field>
+                  <Field label="Categoria">
+                    <p className="rounded-lg bg-gray-50 p-3 text-sm text-gray-800">
+                      {categories.find(
+                        (category) =>
+                          category.id === suggestionSource.categoryId,
+                      )?.name ?? "Sem categoria"}
+                    </p>
+                  </Field>
+                  <Field label="Descrição">
+                    <p className="whitespace-pre-wrap rounded-lg bg-gray-50 p-3 text-sm text-gray-800">
+                      {suggestionSource.description || "—"}
+                    </p>
+                  </Field>
+                  <Field label="Conteúdo">
+                    <MarkdownPreview
+                      value={suggestionSource.rule}
+                      className="max-h-64 overflow-y-auto rounded-lg border border-gray-200 bg-gray-50 p-3"
+                    />
+                  </Field>
+                </div>
+              </div>
+
+              <div className="rounded-xl border border-green-200 bg-green-50/40 p-4">
+                <h3 className="text-xs font-semibold uppercase tracking-wide text-green-700">
+                  Depois
+                </h3>
+                <div className="mt-3 space-y-3">
+                  <Field label="Título">
+                    <p className="rounded-lg bg-white p-3 text-sm text-gray-800 shadow-sm">
+                      {suggestion.title}
+                    </p>
+                  </Field>
+                  <Field label="Categoria">
+                    <p className="rounded-lg bg-white p-3 text-sm text-gray-800 shadow-sm">
+                      {suggestion.categoryName ??
+                        categories.find(
+                          (category) =>
+                            category.id === suggestion.categoryId,
+                        )?.name ??
+                        "Sem categoria"}
+                    </p>
+                  </Field>
+                  <Field label="Descrição">
+                    <p className="whitespace-pre-wrap rounded-lg bg-white p-3 text-sm text-gray-800 shadow-sm">
+                      {suggestion.description || "—"}
+                    </p>
+                  </Field>
+                  <Field label="Conteúdo">
+                    <MarkdownPreview
+                      value={suggestion.rule}
+                      className="max-h-64 overflow-y-auto rounded-lg border border-green-200 bg-white p-3"
+                    />
+                  </Field>
+                </div>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap justify-end gap-2 border-t border-gray-200 pt-4">
+              <Button
+                variant="secondary"
+                onClick={() => setSuggestion(null)}
+              >
+                Manter meu texto
+              </Button>
+              <Button onClick={acceptSuggestion}>Aceitar sugestão</Button>
+            </div>
+          </div>
+        )}
       </Modal>
 
       <Modal

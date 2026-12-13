@@ -103,6 +103,24 @@ export interface IRuleCategoryPayload {
   position?: number;
 }
 
+export interface IBotRuleSuggestionPayload {
+  id?: number;
+  title?: string;
+  description?: string | null;
+  rule?: string | null;
+  categoryId?: number | null;
+  categoryName?: string | null;
+}
+
+export interface IBotRuleSuggestion {
+  title: string;
+  description: string | null;
+  rule: string;
+  categoryId: number | null;
+  categoryName: string | null;
+  notes: string[];
+}
+
 export type ConnectionState =
   | "starting"
   | "waiting_qr"
@@ -424,6 +442,23 @@ export class Api {
     } catch (e) {
       console.error(`Erro ao deletar regra ${id}: `, e);
       return false;
+    }
+  }
+
+  async suggestBotRule(
+    data: IBotRuleSuggestionPayload,
+  ): Promise<IBotRuleSuggestion> {
+    try {
+      const response = await this.api.post<IBotRuleSuggestion>(
+        "bot-rules/ai-suggestion",
+        data,
+        { timeout: 60 * 1000 },
+      );
+      return response.data;
+    } catch (e) {
+      throw new Error(
+        getApiErrorMessage(e, "Falha ao gerar a recomendação da IA."),
+      );
     }
   }
 
