@@ -18,6 +18,7 @@ import {
   FiZap,
 } from "react-icons/fi";
 import { api } from "@/config";
+import { useToast } from "@/components/ToastProvider";
 
 const links = [
   { to: "/", label: "Conectar", icon: FiLink },
@@ -93,6 +94,7 @@ export default function Sidebar({
   collapsed: boolean;
   onToggle: () => void;
 }) {
+  const toast = useToast();
   const pathname = usePathname();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [botEnabled, setBotEnabled] = useState<boolean | null>(null);
@@ -128,9 +130,18 @@ export default function Sidebar({
     try {
       const status = await api.setBotStatus(next);
       setBotEnabled(status.enabled);
+      toast.success(
+        status.enabled ? "Bot ativado" : "Bot pausado",
+        status.enabled
+          ? "As respostas automáticas voltaram a funcionar."
+          : "O WhatsApp continua conectado, mas o bot não responderá.",
+      );
     } catch {
       setBotEnabled(!next);
-      window.alert("Falha ao alterar o status global do bot.");
+      toast.error(
+        "Falha ao alterar o status global do bot",
+        "A alteração foi revertida. Tente novamente.",
+      );
     } finally {
       setIsSavingBot(false);
     }

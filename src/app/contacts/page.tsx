@@ -11,6 +11,7 @@ import {
   Page,
   Switch,
 } from "@/components/ui";
+import { useToast } from "@/components/ToastProvider";
 
 function formatTimestamp(unixString: string) {
   const date = new Date(Number(unixString) * 1000);
@@ -25,6 +26,7 @@ function formatTimestamp(unixString: string) {
 }
 
 export default function ContactsPage() {
+  const toast = useToast();
   const [contacts, setContacts] = useState<IContact[]>([]);
   const [isLoading, setIsLoading] = useState(true);
 
@@ -67,7 +69,10 @@ export default function ContactsPage() {
     );
 
     if (!success) {
-      window.alert("Falha ao atualizar o status. Revertendo alteração.");
+      toast.error(
+        "Falha ao atualizar o status",
+        "A alteração foi revertida. Tente novamente.",
+      );
       setContacts((previous) =>
         previous.map((contact) =>
           contact.number === contactNumber
@@ -75,7 +80,15 @@ export default function ContactsPage() {
             : contact,
         ),
       );
+      return;
     }
+
+    toast.success(
+      newStatus ? "Bot pausado para o contato" : "Bot ativado para o contato",
+      newStatus
+        ? "O contato não receberá respostas automáticas."
+        : "O contato voltará a receber respostas automáticas.",
+    );
   }
 
   async function handleDeleteContact(contactNumber: string) {
@@ -92,11 +105,18 @@ export default function ContactsPage() {
     const success = await api.deleteUser(contactNumber);
 
     if (!success) {
-      window.alert(
-        "Falha de comunicação com a API ao tentar remover o contato. Os dados foram restaurados.",
+      toast.error(
+        "Falha ao remover o contato",
+        "Os dados foram restaurados. Tente novamente.",
       );
       setContacts(previousContacts);
+      return;
     }
+
+    toast.success(
+      "Contato removido",
+      "O contato foi excluído da lista.",
+    );
   }
 
   return (

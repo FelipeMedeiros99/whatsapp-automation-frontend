@@ -29,6 +29,7 @@ import {
   Textarea,
 } from "@/components/ui";
 import { MarkdownEditor, MarkdownPreview } from "@/components/MarkdownEditor";
+import { useToast } from "@/components/ToastProvider";
 
 const EMPTY_FORM = {
   title: "",
@@ -66,6 +67,7 @@ const COLOR_LABELS: Record<RuleCategoryColor, string> = {
 };
 
 export default function BotRulesPage() {
+  const toast = useToast();
   const [rules, setRules] = useState<IBotRule[]>([]);
   const [categories, setCategories] = useState<IRuleCategory[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(true);
@@ -284,11 +286,12 @@ export default function BotRulesPage() {
       setSuggestion(result);
     } catch (error) {
       if (requestId !== suggestionRequestId.current) return;
-      setSuggestionError(
+      const message =
         error instanceof Error
           ? error.message
-          : "Falha ao gerar a recomendação da IA.",
-      );
+          : "Falha ao gerar a recomendação da IA.";
+      setSuggestionError(message);
+      toast.error("Falha ao gerar a recomendação", message);
     } finally {
       if (requestId === suggestionRequestId.current) {
         setIsSuggesting(false);
@@ -314,12 +317,15 @@ export default function BotRulesPage() {
     e.preventDefault();
 
     if (!formData.title.trim()) {
-      alert("O título é obrigatório.");
+      toast.error("Título obrigatório", "Informe um título para a regra.");
       return;
     }
 
     if (!formData.categoryId) {
-      alert("Escolha uma categoria para a regra.");
+      toast.error(
+        "Categoria obrigatória",
+        "Escolha uma categoria para a regra.",
+      );
       return;
     }
 
@@ -351,31 +357,46 @@ export default function BotRulesPage() {
         if (updated) {
           await refreshData();
           closeModal();
+          toast.success(
+            "Regra atualizada",
+            "As alterações foram salvas com sucesso.",
+          );
         } else {
           if (uploadedMediaId) {
             await api.deleteMedia(uploadedMediaId).catch(() => undefined);
           }
-          alert("Erro ao atualizar. Verifique se o título já existe.");
+          toast.error(
+            "Falha ao atualizar a regra",
+            "Verifique se o título já existe e tente novamente.",
+          );
         }
       } else {
         const created = await api.createBotRule(payload);
         if (created) {
           await refreshData();
           closeModal();
+          toast.success(
+            "Regra criada",
+            "A nova regra já está disponível para a IA.",
+          );
         } else {
           if (uploadedMediaId) {
             await api.deleteMedia(uploadedMediaId).catch(() => undefined);
           }
-          alert("Erro ao criar. O título pode já estar em uso.");
+          toast.error(
+            "Falha ao criar a regra",
+            "O título pode já estar em uso. Revise os dados e tente novamente.",
+          );
         }
       }
     } catch (error) {
       if (uploadedMediaId) {
         await api.deleteMedia(uploadedMediaId).catch(() => undefined);
       }
-      setImageError(
-        error instanceof Error ? error.message : "Falha ao enviar a imagem.",
-      );
+      const message =
+        error instanceof Error ? error.message : "Falha ao enviar a imagem.";
+      setImageError(message);
+      toast.error("Falha ao salvar a regra", message);
     } finally {
       setIsUploadingImage(false);
       setIsSubmitting(false);
@@ -390,11 +411,18 @@ export default function BotRulesPage() {
 
     const success = await api.deleteBotRule(id);
     if (!success) {
-      alert("Falha ao excluir regra.");
+      toast.error(
+        "Falha ao excluir a regra",
+        "A regra foi mantida. Tente novamente.",
+      );
       return;
     }
 
     await refreshData();
+    toast.success(
+      "Regra excluída",
+      "A IA deixará de usar esta regra imediatamente.",
+    );
   };
 
   function openCategoryManager() {
@@ -432,6 +460,10 @@ export default function BotRulesPage() {
   async function saveCategory() {
     if (!categoryForm.name.trim()) {
       setCategoryError("O nome da categoria é obrigatório.");
+      toast.error(
+        "Nome da categoria obrigatório",
+        "Informe um nome para salvar a categoria.",
+      );
       return;
     }
 
@@ -446,6 +478,10 @@ export default function BotRulesPage() {
           color: categoryForm.color,
           isGlobal: categoryForm.isGlobal,
         });
+        toast.success(
+          "Categoria atualizada",
+          "As alterações foram salvas com sucesso.",
+        );
       } else {
         await api.createRuleCategory({
           name: categoryForm.name,
@@ -453,14 +489,21 @@ export default function BotRulesPage() {
           color: categoryForm.color,
           isGlobal: categoryForm.isGlobal,
         });
+        toast.success(
+          "Categoria criada",
+          "A nova categoria já está disponível.",
+        );
       }
 
       await refreshData();
       cancelEditCategory();
     } catch (error) {
-      setCategoryError(
-        error instanceof Error ? error.message : "Falha ao salvar a categoria.",
-      );
+      const message =
+        error instanceof Error
+          ? error.message
+          : "Falha ao salvar a categoria.";
+      setCategoryError(message);
+      toast.error("Falha ao salvar a categoria", message);
     } finally {
       setIsSavingCategory(false);
     }
@@ -485,12 +528,17 @@ export default function BotRulesPage() {
         api.updateRuleCategory(target.id, { position: category.position }),
       ]);
       await refreshData();
+      toast.success(
+        "Categorias reordenadas",
+        "A nova ordem foi salva.",
+      );
     } catch (error) {
-      setCategoryError(
+      const message =
         error instanceof Error
           ? error.message
-          : "Falha ao reordenar as categorias.",
-      );
+          : "Falha ao reordenar as categorias.";
+      setCategoryError(message);
+      toast.error("Falha ao reordenar as categorias", message);
     }
   }
 
@@ -508,9 +556,10 @@ export default function BotRulesPage() {
 
     const fallback = categories.find((item) => item.id !== category.id);
     if (!fallback) {
-      setCategoryError(
-        "Não é possível excluir a única categoria enquanto houver regras nela.",
-      );
+      const message =
+        "Não é possível excluir a única categoria enquanto houver regras nela.";
+      setCategoryError(message);
+      toast.error("Falha ao excluir a categoria", message);
       return;
     }
 
@@ -523,6 +572,8 @@ export default function BotRulesPage() {
     reassignToId?: number,
   ) {
     const previousCategories = categories;
+    const categoryName =
+      categories.find((category) => category.id === id)?.name ?? "Categoria";
     setCategoryError(null);
 
     try {
@@ -530,13 +581,18 @@ export default function BotRulesPage() {
       setDeletingCategory(null);
       if (editingCategoryId === id) cancelEditCategory();
       await refreshData();
+      toast.success(
+        "Categoria excluída",
+        `"${categoryName}" foi removida com sucesso.`,
+      );
     } catch (error) {
       setCategories(previousCategories);
-      setCategoryError(
+      const message =
         error instanceof Error
           ? error.message
-          : "Falha ao excluir a categoria.",
-      );
+          : "Falha ao excluir a categoria.";
+      setCategoryError(message);
+      toast.error("Falha ao excluir a categoria", message);
     }
   }
 

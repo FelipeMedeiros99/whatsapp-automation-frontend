@@ -11,6 +11,7 @@ import {
   Page,
   Switch,
 } from "@/components/ui";
+import { useToast } from "@/components/ToastProvider";
 
 function formatTimestamp(value: string) {
   const date = new Date(Number(value) * 1000);
@@ -23,6 +24,7 @@ function formatTimestamp(value: string) {
 }
 
 export default function DevContactsPage() {
+  const toast = useToast();
   const [contacts, setContacts] = useState<IDevContact[]>([]);
   const [allowed, setAllowed] = useState<Set<string>>(new Set());
   const [newNumber, setNewNumber] = useState("");
@@ -119,12 +121,17 @@ export default function DevContactsPage() {
       setContacts(response.contacts);
       setAllowed(new Set(response.allowedNumbers));
       setSavedAt(new Date());
+      toast.success(
+        "Contatos permitidos salvos",
+        `${response.allowedNumbers.length} contato(s) autorizado(s) no modo dev.`,
+      );
     } catch (saveError) {
-      setError(
+      const message =
         saveError instanceof Error
           ? saveError.message
-          : "Falha ao salvar os contatos.",
-      );
+          : "Falha ao salvar os contatos.";
+      setError(message);
+      toast.error("Falha ao salvar os contatos", message);
     } finally {
       setIsSaving(false);
     }

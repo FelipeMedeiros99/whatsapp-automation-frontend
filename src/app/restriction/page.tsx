@@ -14,6 +14,7 @@ import {
   Textarea,
 } from "@/components/ui";
 import { MarkdownEditor } from "@/components/MarkdownEditor";
+import { useToast } from "@/components/ToastProvider";
 
 interface Restriction {
   id: number;
@@ -33,6 +34,7 @@ const friendlyNames: Record<string, string> = {
 };
 
 export default function RestrictionPage() {
+  const toast = useToast();
   const [restrictions, setRestrictions] = useState<Restriction[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isUpdating, setIsUpdating] = useState(false);
@@ -122,13 +124,18 @@ export default function RestrictionPage() {
         ),
       );
 
+      toast.success(
+        `${friendlyNames[selectedRestriction.title] ?? selectedRestriction.title} atualizado`,
+        "A nova configuração já está em uso.",
+      );
       handleCancelClick();
     } catch (saveError) {
-      setError(
+      const message =
         saveError instanceof Error
           ? saveError.message
-          : "Ocorreu um erro desconhecido ao salvar.",
-      );
+          : "Ocorreu um erro desconhecido ao salvar.";
+      setError(message);
+      toast.error("Falha ao salvar a configuração", message);
     } finally {
       setIsUpdating(false);
     }

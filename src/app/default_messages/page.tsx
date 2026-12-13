@@ -20,6 +20,7 @@ import {
   Switch,
   Textarea,
 } from "@/components/ui";
+import { useToast } from "@/components/ToastProvider";
 
 interface TriggerForm {
   name: string;
@@ -51,6 +52,7 @@ const MATCH_LABELS: Record<TriggerMatchMode, string> = {
 };
 
 export default function TriggersPage() {
+  const toast = useToast();
   const [triggers, setTriggers] = useState<IMessageTrigger[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -192,6 +194,10 @@ export default function TriggersPage() {
         const updated = await api.updateTrigger(editingId, payload);
         if (!updated) {
           setError("Falha ao atualizar o gatilho.");
+          toast.error(
+            "Falha ao atualizar o gatilho",
+            "Verifique os dados e tente novamente.",
+          );
           return;
         }
         setTriggers((current) =>
@@ -199,13 +205,22 @@ export default function TriggersPage() {
             trigger.id === editingId ? updated : trigger,
           ),
         );
+        toast.success(
+          "Gatilho atualizado",
+          "As alterações já estão valendo.",
+        );
       } else {
         const created = await api.createTrigger(payload);
         if (!created) {
           setError("Falha ao criar o gatilho.");
+          toast.error(
+            "Falha ao criar o gatilho",
+            "Verifique os dados e tente novamente.",
+          );
           return;
         }
         setTriggers((current) => [...current, created]);
+        toast.success("Gatilho criado", "O novo gatilho já está disponível.");
       }
 
       closeModal();
@@ -242,16 +257,28 @@ export default function TriggersPage() {
 
       if (!updated) {
         setTriggers(previous);
-        window.alert("Falha ao alterar o status do gatilho.");
+        toast.error(
+          "Falha ao alterar o status do gatilho",
+          "A alteração foi revertida. Tente novamente.",
+        );
         return;
       }
 
       setTriggers((current) =>
         current.map((item) => (item.id === trigger.id ? updated : item)),
       );
+      toast.success(
+        nextEnabled ? "Gatilho ativado" : "Gatilho desativado",
+        nextEnabled
+          ? "A cadência voltará a ser enviada."
+          : "A cadência não será mais enviada.",
+      );
     } catch {
       setTriggers(previous);
-      window.alert("Falha ao alterar o status do gatilho.");
+      toast.error(
+        "Falha ao alterar o status do gatilho",
+        "A alteração foi revertida. Tente novamente.",
+      );
     } finally {
       setTogglingId(null);
     }
@@ -274,8 +301,17 @@ export default function TriggersPage() {
     const success = await api.deleteTrigger(trigger.id);
     if (!success) {
       setTriggers(previous);
-      window.alert("Falha ao excluir o gatilho.");
+      toast.error(
+        "Falha ao excluir o gatilho",
+        "O gatilho foi restaurado. Tente novamente.",
+      );
+      return;
     }
+
+    toast.success(
+      "Gatilho excluído",
+      "A cadência deixará de ser enviada.",
+    );
   }
 
   return (
