@@ -44,6 +44,7 @@ const EMPTY_CATEGORY_FORM = {
   name: "",
   description: "",
   color: "blue" as RuleCategoryColor,
+  isGlobal: false,
 };
 
 const CATEGORY_COLORS: RuleCategoryColor[] = [
@@ -417,6 +418,7 @@ export default function BotRulesPage() {
       name: category.name,
       description: category.description ?? "",
       color: category.color,
+      isGlobal: category.isGlobal,
     });
     setCategoryError(null);
   }
@@ -442,12 +444,14 @@ export default function BotRulesPage() {
           name: categoryForm.name,
           description: categoryForm.description || null,
           color: categoryForm.color,
+          isGlobal: categoryForm.isGlobal,
         });
       } else {
         await api.createRuleCategory({
           name: categoryForm.name,
           description: categoryForm.description || null,
           color: categoryForm.color,
+          isGlobal: categoryForm.isGlobal,
         });
       }
 
@@ -557,6 +561,7 @@ export default function BotRulesPage() {
         color: "gray",
         position: 9999,
         ruleCount: uncategorizedRules.length,
+        isGlobal: false,
       },
       rules: uncategorizedRules,
     });
@@ -722,7 +727,12 @@ export default function BotRulesPage() {
                               <Button
                                 variant="danger"
                                 size="sm"
-                                disabled={rule.id === 1}
+                                disabled={Boolean(rule.category?.isGlobal)}
+                                title={
+                                  rule.category?.isGlobal
+                                    ? "Regras da categoria global não podem ser excluídas."
+                                    : undefined
+                                }
                                 onClick={() => handleDelete(rule.id)}
                               >
                                 Excluir
@@ -1165,6 +1175,28 @@ export default function BotRulesPage() {
               />
             </Field>
 
+            <div className="mt-3 flex items-start gap-3 rounded-lg border border-gray-200 bg-white px-3 py-2">
+              <Switch
+                checked={categoryForm.isGlobal}
+                onCheckedChange={(checked) =>
+                  setCategoryForm((current) => ({
+                    ...current,
+                    isGlobal: checked,
+                  }))
+                }
+                label="Sempre incluir na IA"
+              />
+              <div>
+                <p className="text-sm font-medium text-gray-700">
+                  Sempre incluir na IA
+                </p>
+                <p className="text-xs text-gray-500">
+                  As regras desta categoria entram em todas as respostas. Só
+                  uma categoria pode ter essa opção.
+                </p>
+              </div>
+            </div>
+
             {categoryError && (
               <p className="mt-3 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">
                 {categoryError}
@@ -1209,6 +1241,9 @@ export default function BotRulesPage() {
                 >
                   <div className="flex min-w-0 items-start gap-3">
                     <Badge tone={category.color}>{category.name}</Badge>
+                    {category.isGlobal && (
+                      <Badge tone="blue">Sempre incluir</Badge>
+                    )}
                     <div className="min-w-0">
                       <p className="text-xs text-gray-500">
                         {category.ruleCount} regra(s)
@@ -1251,6 +1286,12 @@ export default function BotRulesPage() {
                       variant="danger"
                       size="sm"
                       onClick={() => requestDeleteCategory(category)}
+                      disabled={category.isGlobal}
+                      title={
+                        category.isGlobal
+                          ? "Marque outra categoria como global antes de excluir."
+                          : undefined
+                      }
                     >
                       Excluir
                     </Button>

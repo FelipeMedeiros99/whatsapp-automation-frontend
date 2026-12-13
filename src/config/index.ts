@@ -24,6 +24,7 @@ export interface IRuleCategoryRef {
   description: string | null;
   color: RuleCategoryColor;
   position: number;
+  isGlobal: boolean;
 }
 
 export interface IRuleCategory extends IRuleCategoryRef {
@@ -101,6 +102,7 @@ export interface IRuleCategoryPayload {
   description?: string | null;
   color?: RuleCategoryColor;
   position?: number;
+  isGlobal?: boolean;
 }
 
 export interface IBotRuleSuggestionPayload {
