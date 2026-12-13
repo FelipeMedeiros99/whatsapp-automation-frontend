@@ -493,27 +493,39 @@ export default function BotRulesPage() {
         </>
       }
     >
-      <div className="mb-5 flex flex-wrap items-center gap-2">
-        <Button
-          variant={selectedCategoryId === "all" ? "primary" : "secondary"}
-          size="sm"
-          onClick={() => setSelectedCategoryId("all")}
+      <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
+        <Field
+          label="Filtrar por categoria"
+          htmlFor="category-filter"
+          className="w-full sm:w-72"
         >
-          Todas
-        </Button>
-        {categories.map((category) => (
-          <Button
-            key={category.id}
-            variant={
-              selectedCategoryId === category.id ? "primary" : "secondary"
+          <Select
+            id="category-filter"
+            value={selectedCategoryId}
+            onChange={(event) =>
+              setSelectedCategoryId(
+                event.target.value === "all"
+                  ? "all"
+                  : Number(event.target.value),
+              )
             }
-            size="sm"
-            onClick={() => setSelectedCategoryId(category.id)}
           >
-            {category.name}
-            <span className="text-xs opacity-70">({category.ruleCount})</span>
-          </Button>
-        ))}
+            <option value="all">Todas as categorias</option>
+            {categories.map((category) => (
+              <option key={category.id} value={category.id}>
+                {category.name} ({category.ruleCount})
+              </option>
+            ))}
+          </Select>
+        </Field>
+
+        <p className="pb-2 text-xs text-gray-500">
+          {visibleGroups.reduce(
+            (total, group) => total + group.rules.length,
+            0,
+          )}{" "}
+          regra(s) exibida(s)
+        </p>
       </div>
 
       {rules.length === 0 && categories.length === 0 ? (
