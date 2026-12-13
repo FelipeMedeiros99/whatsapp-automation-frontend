@@ -12,6 +12,8 @@ Todas as mudanças relevantes do frontend são documentadas aqui.
   tela de contatos.
 - Categorias de regras em accordion, recolhidas por padrão, com contraste
   melhorado.
+- Cursores, hover, foco visível e feedback de clique em botões, selects,
+  inputs e switches.
 
 ## [3.0.0] - 2026-12-12
 

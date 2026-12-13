@@ -68,13 +68,13 @@ export function Card({
 
 const buttonVariants = {
   primary:
-    "bg-blue-600 text-white hover:bg-blue-700 focus-visible:ring-blue-500",
+    "bg-blue-600 text-white hover:bg-blue-700 hover:shadow-sm focus-visible:ring-blue-500",
   secondary:
-    "border border-gray-300 bg-white text-gray-700 hover:bg-gray-50 focus-visible:ring-gray-400",
+    "border border-gray-300 bg-white text-gray-700 hover:bg-gray-50 hover:shadow-sm focus-visible:ring-gray-400",
   danger:
-    "border border-red-200 bg-white text-red-600 hover:bg-red-50 focus-visible:ring-red-400",
+    "border border-red-200 bg-white text-red-600 hover:bg-red-50 hover:shadow-sm focus-visible:ring-red-400",
   dangerSolid:
-    "bg-red-600 text-white hover:bg-red-700 focus-visible:ring-red-500",
+    "bg-red-600 text-white hover:bg-red-700 hover:shadow-sm focus-visible:ring-red-500",
   ghost:
     "text-gray-600 hover:bg-gray-100 hover:text-gray-900 focus-visible:ring-gray-400",
 };
@@ -99,7 +99,7 @@ export function Button({
     <button
       type={type}
       className={cx(
-        "inline-flex items-center justify-center gap-2 rounded-lg font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60",
+        "inline-flex cursor-pointer select-none items-center justify-center gap-2 rounded-lg font-semibold transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60 disabled:active:scale-100",
         buttonVariants[variant],
         buttonSizes[size],
         className,
@@ -110,7 +110,7 @@ export function Button({
 }
 
 const fieldBase =
-  "w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 shadow-sm transition-colors placeholder:text-gray-400 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20 disabled:bg-gray-50";
+  "w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 shadow-sm transition-colors placeholder:text-gray-400 hover:border-gray-400 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20 disabled:cursor-not-allowed disabled:bg-gray-50";
 
 export function Input({
   className,
@@ -188,7 +188,7 @@ export function Switch({
       disabled={disabled}
       onClick={() => onCheckedChange(!checked)}
       className={cx(
-        "relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60",
+        "relative inline-flex h-6 w-11 cursor-pointer shrink-0 items-center rounded-full transition-all duration-150 hover:shadow-sm active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60 disabled:active:scale-100",
         checked ? "bg-green-500" : "bg-gray-300",
         className,
       )}
