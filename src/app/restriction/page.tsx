@@ -13,6 +13,7 @@ import {
   Page,
   Textarea,
 } from "@/components/ui";
+import { MarkdownEditor } from "@/components/MarkdownEditor";
 
 interface Restriction {
   id: number;
@@ -252,16 +253,26 @@ export default function RestrictionPage() {
         {selectedRestriction?.restriction !== null && (
           <Field
             label="Valor"
-            hint="Texto usado diretamente pelo bot."
+            hint="Texto usado diretamente pelo bot. Aceita Markdown nos prompts."
             htmlFor="restriction-value"
           >
-            <Textarea
-              id="restriction-value"
-              rows={10}
-              value={editedValue}
-              onChange={(event) => setEditedValue(event.target.value)}
-              disabled={isUpdating}
-            />
+            {selectedRestriction?.title === "mainPrompt" ? (
+              <MarkdownEditor
+                id="restriction-value"
+                rows={12}
+                value={editedValue}
+                onChange={setEditedValue}
+                disabled={isUpdating}
+              />
+            ) : (
+              <Textarea
+                id="restriction-value"
+                rows={10}
+                value={editedValue}
+                onChange={(event) => setEditedValue(event.target.value)}
+                disabled={isUpdating}
+              />
+            )}
           </Field>
         )}
 

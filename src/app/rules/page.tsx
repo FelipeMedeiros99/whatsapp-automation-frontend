@@ -27,6 +27,7 @@ import {
   Switch,
   Textarea,
 } from "@/components/ui";
+import { MarkdownEditor } from "@/components/MarkdownEditor";
 
 const EMPTY_FORM = {
   title: "",
@@ -715,17 +716,17 @@ export default function BotRulesPage() {
           <Field
             label="Conteúdo da regra (conhecimento e mensagem da imagem)"
             htmlFor="rule"
-            hint="Quando a regra tiver imagem, este conteúdo é a base da legenda. Se houver link, escreva-o aqui."
+            hint="Aceita Markdown. Quando a regra tiver imagem, este conteúdo é a base da legenda. Se houver link, escreva-o aqui."
           >
-            <Textarea
+            <MarkdownEditor
               id="rule"
-              rows={10}
+              rows={12}
+              value={formData.rule}
+              onChange={(value) =>
+                setFormData((current) => ({ ...current, rule: value }))
+              }
               placeholder={
                 "Ex: - Check-in: A partir das 14h\n- Check-out: Até as 12h..."
-              }
-              value={formData.rule}
-              onChange={(e) =>
-                setFormData({ ...formData, rule: e.target.value })
               }
             />
           </Field>
