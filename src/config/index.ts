@@ -10,12 +10,34 @@ export interface IContact {
   timeoutId: string | null;
 }
 
+export type RuleCategoryColor =
+  | "blue"
+  | "green"
+  | "amber"
+  | "purple"
+  | "gray"
+  | "red";
+
+export interface IRuleCategoryRef {
+  id: number;
+  name: string;
+  description: string | null;
+  color: RuleCategoryColor;
+  position: number;
+}
+
+export interface IRuleCategory extends IRuleCategoryRef {
+  ruleCount: number;
+}
+
 // Adicione a interface no topo do arquivo
 export interface IBotRule {
   id: number;
   title: string;
   description: string | null;
   rule: string | null;
+  categoryId: number | null;
+  category: IRuleCategoryRef | null;
   imageId: number | null;
   image: IMediaAsset | null;
   imageEnabled: boolean;
@@ -68,9 +90,17 @@ export interface IBotRulePayload {
   title: string;
   description?: string | null;
   rule?: string | null;
+  categoryId?: number | null;
   imageId?: number | null;
   imageEnabled?: boolean;
   imageCooldownHours?: number;
+}
+
+export interface IRuleCategoryPayload {
+  name: string;
+  description?: string | null;
+  color?: RuleCategoryColor;
+  position?: number;
 }
 
 export type ConnectionState =
@@ -163,6 +193,15 @@ export interface IMediaAsset {
   alt: string | null;
   enabled: boolean;
   createdAt: string;
+}
+
+function getApiErrorMessage(error: unknown, fallback: string) {
+  if (axios.isAxiosError(error)) {
+    const data = error.response?.data as { message?: string } | undefined;
+    if (data?.message) return data.message;
+  }
+
+  return error instanceof Error ? error.message : fallback;
 }
 
 export class Api {
@@ -385,6 +424,65 @@ export class Api {
     } catch (e) {
       console.error(`Erro ao deletar regra ${id}: `, e);
       return false;
+    }
+  }
+
+  // --- CATEGORIAS DE REGRAS ---
+  async getRuleCategories(): Promise<IRuleCategory[]> {
+    try {
+      const response = await this.api.get<IRuleCategory[]>("rule-categories/");
+      return response.data;
+    } catch (e) {
+      console.error("Erro ao buscar categorias: ", e);
+      return [];
+    }
+  }
+
+  async createRuleCategory(
+    data: IRuleCategoryPayload,
+  ): Promise<IRuleCategory> {
+    try {
+      const response = await this.api.post<IRuleCategory>(
+        "rule-categories/",
+        data,
+      );
+      return response.data;
+    } catch (e) {
+      throw new Error(
+        getApiErrorMessage(e, "Falha ao criar a categoria."),
+      );
+    }
+  }
+
+  async updateRuleCategory(
+    id: number,
+    data: Partial<IRuleCategoryPayload>,
+  ): Promise<IRuleCategory> {
+    try {
+      const response = await this.api.put<IRuleCategory>(
+        `rule-categories/${id}`,
+        data,
+      );
+      return response.data;
+    } catch (e) {
+      throw new Error(
+        getApiErrorMessage(e, "Falha ao atualizar a categoria."),
+      );
+    }
+  }
+
+  async deleteRuleCategory(
+    id: number,
+    reassignToId?: number,
+  ): Promise<void> {
+    try {
+      await this.api.delete(`rule-categories/${id}`, {
+        params: reassignToId ? { reassignToId } : undefined,
+      });
+    } catch (e) {
+      throw new Error(
+        getApiErrorMessage(e, "Falha ao excluir a categoria."),
+      );
     }
   }
 

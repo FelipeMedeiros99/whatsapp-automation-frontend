@@ -5,10 +5,17 @@ import {
   useState,
   useCallback,
   FormEvent,
+  useMemo,
   useRef,
 } from "react";
-import { api, IBotRule } from "../../config";
 import {
+  api,
+  IBotRule,
+  IRuleCategory,
+  RuleCategoryColor,
+} from "../../config";
+import {
+  Badge,
   Button,
   Card,
   EmptyState,
@@ -16,6 +23,7 @@ import {
   Input,
   Modal,
   Page,
+  Select,
   Switch,
   Textarea,
 } from "@/components/ui";
@@ -24,14 +32,43 @@ const EMPTY_FORM = {
   title: "",
   description: "",
   rule: "",
+  categoryId: null as number | null,
   imageId: null as number | null,
   imageEnabled: true,
   imageCooldownHours: 24,
 };
 
+const EMPTY_CATEGORY_FORM = {
+  name: "",
+  description: "",
+  color: "blue" as RuleCategoryColor,
+};
+
+const CATEGORY_COLORS: RuleCategoryColor[] = [
+  "blue",
+  "green",
+  "amber",
+  "purple",
+  "gray",
+  "red",
+];
+
+const COLOR_LABELS: Record<RuleCategoryColor, string> = {
+  blue: "Azul",
+  green: "Verde",
+  amber: "Âmbar",
+  purple: "Roxo",
+  gray: "Cinza",
+  red: "Vermelho",
+};
+
 export default function BotRulesPage() {
   const [rules, setRules] = useState<IBotRule[]>([]);
+  const [categories, setCategories] = useState<IRuleCategory[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(true);
+  const [selectedCategoryId, setSelectedCategoryId] = useState<
+    number | "all"
+  >("all");
 
   const [isModalOpen, setIsModalOpen] = useState<boolean>(false);
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
@@ -45,16 +82,46 @@ export default function BotRulesPage() {
   const imageInputRef = useRef<HTMLInputElement>(null);
   const previewObjectUrlRef = useRef<string | null>(null);
 
-  const fetchRules = useCallback(async () => {
-    setIsLoading(true);
-    const data = await api.getBotRules();
-    setRules(data);
-    setIsLoading(false);
+  const [isCategoryModalOpen, setIsCategoryModalOpen] = useState(false);
+  const [editingCategoryId, setEditingCategoryId] = useState<number | null>(
+    null,
+  );
+  const [categoryForm, setCategoryForm] = useState(EMPTY_CATEGORY_FORM);
+  const [categoryError, setCategoryError] = useState<string | null>(null);
+  const [isSavingCategory, setIsSavingCategory] = useState(false);
+  const [deletingCategory, setDeletingCategory] =
+    useState<IRuleCategory | null>(null);
+  const [reassignCategoryId, setReassignCategoryId] = useState<number | null>(
+    null,
+  );
+
+  const refreshData = useCallback(async () => {
+    const [nextRules, nextCategories] = await Promise.all([
+      api.getBotRules(),
+      api.getRuleCategories(),
+    ]);
+    setRules(nextRules);
+    setCategories(nextCategories);
   }, []);
 
+  const fetchData = useCallback(async () => {
+    setIsLoading(true);
+    await refreshData();
+    setIsLoading(false);
+  }, [refreshData]);
+
   useEffect(() => {
-    fetchRules();
-  }, [fetchRules]);
+    void fetchData();
+  }, [fetchData]);
+
+  useEffect(() => {
+    if (
+      selectedCategoryId !== "all" &&
+      !categories.some((category) => category.id === selectedCategoryId)
+    ) {
+      setSelectedCategoryId("all");
+    }
+  }, [categories, selectedCategoryId]);
 
   useEffect(() => {
     return () => {
@@ -71,8 +138,27 @@ export default function BotRulesPage() {
     }
   }
 
-  const openModalForCreate = () => {
-    setFormData(EMPTY_FORM);
+  const defaultCategoryId = useMemo(
+    () =>
+      selectedCategoryId !== "all"
+        ? selectedCategoryId
+        : (categories[0]?.id ?? null),
+    [categories, selectedCategoryId],
+  );
+
+  const openModalForCreate = (categoryId?: number) => {
+    if (categories.length === 0) {
+      setCategoryError(
+        "Crie pelo menos uma categoria antes de cadastrar regras.",
+      );
+      setIsCategoryModalOpen(true);
+      return;
+    }
+
+    setFormData({
+      ...EMPTY_FORM,
+      categoryId: categoryId ?? defaultCategoryId,
+    });
     revokePreview();
     setSelectedFile(null);
     setMediaPreview(null);
@@ -86,6 +172,7 @@ export default function BotRulesPage() {
       title: rule.title,
       description: rule.description || "",
       rule: rule.rule || "",
+      categoryId: rule.categoryId ?? defaultCategoryId,
       imageId: rule.imageId,
       imageEnabled: rule.imageEnabled,
       imageCooldownHours: rule.imageCooldownHours,
@@ -138,6 +225,11 @@ export default function BotRulesPage() {
       return;
     }
 
+    if (!formData.categoryId) {
+      alert("Escolha uma categoria para a regra.");
+      return;
+    }
+
     setIsSubmitting(true);
     let uploadedMediaId: number | null = null;
 
@@ -155,6 +247,7 @@ export default function BotRulesPage() {
         title: formData.title,
         description: formData.description || null,
         rule: formData.rule || null,
+        categoryId: formData.categoryId,
         imageId,
         imageEnabled: formData.imageEnabled,
         imageCooldownHours: Number(formData.imageCooldownHours) || 0,
@@ -163,9 +256,7 @@ export default function BotRulesPage() {
       if (editingRuleId) {
         const updated = await api.updateBotRule(editingRuleId, payload);
         if (updated) {
-          setRules((prev) =>
-            prev.map((rule) => (rule.id === editingRuleId ? updated : rule)),
-          );
+          await refreshData();
           closeModal();
         } else {
           if (uploadedMediaId) {
@@ -176,7 +267,7 @@ export default function BotRulesPage() {
       } else {
         const created = await api.createBotRule(payload);
         if (created) {
-          setRules((prev) => [...prev, created]);
+          await refreshData();
           closeModal();
         } else {
           if (uploadedMediaId) {
@@ -204,15 +295,180 @@ export default function BotRulesPage() {
     );
     if (!isConfirmed) return;
 
-    const previousRules = [...rules];
-    setRules((prev) => prev.filter((r) => r.id !== id));
-
     const success = await api.deleteBotRule(id);
     if (!success) {
       alert("Falha ao excluir regra.");
-      setRules(previousRules);
+      return;
     }
+
+    await refreshData();
   };
+
+  function openCategoryManager() {
+    setCategoryError(null);
+    setEditingCategoryId(null);
+    setCategoryForm(EMPTY_CATEGORY_FORM);
+    setIsCategoryModalOpen(true);
+  }
+
+  function closeCategoryManager() {
+    setIsCategoryModalOpen(false);
+    setEditingCategoryId(null);
+    setCategoryForm(EMPTY_CATEGORY_FORM);
+    setCategoryError(null);
+    setDeletingCategory(null);
+  }
+
+  function startEditCategory(category: IRuleCategory) {
+    setEditingCategoryId(category.id);
+    setCategoryForm({
+      name: category.name,
+      description: category.description ?? "",
+      color: category.color,
+    });
+    setCategoryError(null);
+  }
+
+  function cancelEditCategory() {
+    setEditingCategoryId(null);
+    setCategoryForm(EMPTY_CATEGORY_FORM);
+    setCategoryError(null);
+  }
+
+  async function saveCategory() {
+    if (!categoryForm.name.trim()) {
+      setCategoryError("O nome da categoria é obrigatório.");
+      return;
+    }
+
+    setIsSavingCategory(true);
+    setCategoryError(null);
+
+    try {
+      if (editingCategoryId) {
+        await api.updateRuleCategory(editingCategoryId, {
+          name: categoryForm.name,
+          description: categoryForm.description || null,
+          color: categoryForm.color,
+        });
+      } else {
+        await api.createRuleCategory({
+          name: categoryForm.name,
+          description: categoryForm.description || null,
+          color: categoryForm.color,
+        });
+      }
+
+      await refreshData();
+      cancelEditCategory();
+    } catch (error) {
+      setCategoryError(
+        error instanceof Error ? error.message : "Falha ao salvar a categoria.",
+      );
+    } finally {
+      setIsSavingCategory(false);
+    }
+  }
+
+  async function moveCategory(
+    category: IRuleCategory,
+    direction: -1 | 1,
+  ) {
+    const sorted = [...categories].sort(
+      (a, b) => a.position - b.position,
+    );
+    const index = sorted.findIndex((item) => item.id === category.id);
+    const target = sorted[index + direction];
+    if (!target) return;
+
+    setCategoryError(null);
+
+    try {
+      await Promise.all([
+        api.updateRuleCategory(category.id, { position: target.position }),
+        api.updateRuleCategory(target.id, { position: category.position }),
+      ]);
+      await refreshData();
+    } catch (error) {
+      setCategoryError(
+        error instanceof Error
+          ? error.message
+          : "Falha ao reordenar as categorias.",
+      );
+    }
+  }
+
+  async function requestDeleteCategory(category: IRuleCategory) {
+    if (category.ruleCount === 0) {
+      if (
+        window.confirm(
+          `Excluir a categoria "${category.name}"? Ela não possui regras.`,
+        )
+      ) {
+        await performDeleteCategory(category.id);
+      }
+      return;
+    }
+
+    const fallback = categories.find((item) => item.id !== category.id);
+    if (!fallback) {
+      setCategoryError(
+        "Não é possível excluir a única categoria enquanto houver regras nela.",
+      );
+      return;
+    }
+
+    setReassignCategoryId(fallback.id);
+    setDeletingCategory(category);
+  }
+
+  async function performDeleteCategory(
+    id: number,
+    reassignToId?: number,
+  ) {
+    const previousCategories = categories;
+    setCategoryError(null);
+
+    try {
+      await api.deleteRuleCategory(id, reassignToId);
+      setDeletingCategory(null);
+      if (editingCategoryId === id) cancelEditCategory();
+      await refreshData();
+    } catch (error) {
+      setCategories(previousCategories);
+      setCategoryError(
+        error instanceof Error
+          ? error.message
+          : "Falha ao excluir a categoria.",
+      );
+    }
+  }
+
+  const uncategorizedRules = rules.filter((rule) => !rule.categoryId);
+
+  const visibleGroups = categories
+    .filter(
+      (category) =>
+        selectedCategoryId === "all" || category.id === selectedCategoryId,
+    )
+    .map((category) => ({
+      category,
+      rules: rules.filter((rule) => rule.categoryId === category.id),
+    }));
+
+  if (selectedCategoryId === "all" && uncategorizedRules.length > 0) {
+    visibleGroups.push({
+      category: {
+        id: 0,
+        name: "Sem categoria",
+        description: "Regras que ainda não foram classificadas.",
+        color: "gray",
+        position: 9999,
+        ruleCount: uncategorizedRules.length,
+      },
+      rules: uncategorizedRules,
+    });
+  }
 
   if (isLoading) {
     return (
@@ -227,84 +483,157 @@ export default function BotRulesPage() {
   return (
     <Page
       title="Regras da IA"
-      description="Gerencie as diretrizes de comportamento e conhecimento do assistente virtual."
-      actions={<Button onClick={openModalForCreate}>+ Nova regra</Button>}
+      description="Organize o conhecimento do assistente por tema e mantenha as diretrizes de comportamento."
+      actions={
+        <>
+          <Button variant="secondary" onClick={openCategoryManager}>
+            Gerenciar categorias
+          </Button>
+          <Button onClick={() => openModalForCreate()}>+ Nova regra</Button>
+        </>
+      }
     >
-      {rules.length === 0 ? (
+      <div className="mb-5 flex flex-wrap items-center gap-2">
+        <Button
+          variant={selectedCategoryId === "all" ? "primary" : "secondary"}
+          size="sm"
+          onClick={() => setSelectedCategoryId("all")}
+        >
+          Todas
+        </Button>
+        {categories.map((category) => (
+          <Button
+            key={category.id}
+            variant={
+              selectedCategoryId === category.id ? "primary" : "secondary"
+            }
+            size="sm"
+            onClick={() => setSelectedCategoryId(category.id)}
+          >
+            {category.name}
+            <span className="text-xs opacity-70">({category.ruleCount})</span>
+          </Button>
+        ))}
+      </div>
+
+      {rules.length === 0 && categories.length === 0 ? (
         <EmptyState
           title="Nenhuma regra cadastrada"
-          description='Clique em "Nova regra" para iniciar.'
+          description='Crie uma categoria e clique em "Nova regra" para iniciar.'
+        />
+      ) : visibleGroups.length === 0 ? (
+        <EmptyState
+          title="Nenhuma regra nesta categoria"
+          description="Use o botão Nova regra para adicionar conhecimento a este tema."
         />
       ) : (
-        <Card className="overflow-hidden">
-          <div className="overflow-x-auto">
-            <table className="min-w-full divide-y divide-gray-200 text-left text-sm">
-              <thead className="bg-gray-50">
-                <tr>
-                  {["Título / Gatilho", "Descrição (uso da IA)", "Ações"].map(
-                    (label) => (
-                      <th
-                        key={label}
-                        className={`px-6 py-3 text-xs font-semibold uppercase tracking-wide text-gray-500 ${
-                          label === "Ações" ? "text-right" : ""
-                        }`}
-                      >
-                        {label}
-                      </th>
-                    ),
+        <div className="space-y-6">
+          {visibleGroups.map(({ category, rules: categoryRules }) => (
+            <Card key={category.id} className="overflow-hidden">
+              <div className="flex flex-col gap-2 border-b border-gray-200 bg-gray-50/70 px-5 py-4 sm:flex-row sm:items-start sm:justify-between">
+                <div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Badge tone={category.color}>{category.name}</Badge>
+                    <span className="text-xs font-medium text-gray-500">
+                      {categoryRules.length} regra(s)
+                    </span>
+                  </div>
+                  {category.description && (
+                    <p className="mt-1 max-w-3xl text-sm text-gray-600">
+                      {category.description}
+                    </p>
                   )}
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-gray-100">
-                {rules.map((rule) => (
-                  <tr
-                    key={rule.id}
-                    className="align-top transition-colors hover:bg-gray-50/60"
+                </div>
+                {category.id !== 0 && (
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => {
+                      setSelectedCategoryId(category.id);
+                      openModalForCreate(category.id);
+                    }}
                   >
-                    <td className="max-w-[250px] px-6 py-5 font-medium text-gray-900">
-                      {rule.title}
-                      {rule.image && (
-                        <img
-                          src={rule.image.url}
-                          alt="Imagem da regra"
-                          className="mt-2 h-12 w-20 rounded border border-gray-200 object-cover"
-                        />
-                      )}
-                    </td>
-                    <td className="max-w-2xl px-6 py-5 leading-relaxed text-gray-700">
-                      <span className="whitespace-pre-wrap">
-                        {rule.description || (
-                          <span className="italic text-gray-400">
-                            Sem descrição
-                          </span>
+                    + Regra neste tema
+                  </Button>
+                )}
+              </div>
+
+              {categoryRules.length === 0 ? (
+                <p className="px-5 py-8 text-center text-sm text-gray-500">
+                  Nenhuma regra cadastrada nesta categoria.
+                </p>
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="min-w-full divide-y divide-gray-200 text-left text-sm">
+                    <thead className="bg-white">
+                      <tr>
+                        {["Título / Gatilho", "Descrição (uso da IA)", "Ações"].map(
+                          (label) => (
+                            <th
+                              key={label}
+                              className={`px-6 py-3 text-xs font-semibold uppercase tracking-wide text-gray-500 ${
+                                label === "Ações" ? "text-right" : ""
+                              }`}
+                            >
+                              {label}
+                            </th>
+                          ),
                         )}
-                      </span>
-                    </td>
-                    <td className="whitespace-nowrap px-6 py-5 text-right">
-                      <div className="flex justify-end gap-2">
-                        <Button
-                          variant="secondary"
-                          size="sm"
-                          onClick={() => openModalForEdit(rule)}
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-gray-100">
+                      {categoryRules.map((rule) => (
+                        <tr
+                          key={rule.id}
+                          className="align-top transition-colors hover:bg-gray-50/60"
                         >
-                          Editar
-                        </Button>
-                        <Button
-                          variant="danger"
-                          size="sm"
-                          disabled={rule.id === 1}
-                          onClick={() => handleDelete(rule.id)}
-                        >
-                          Excluir
-                        </Button>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </Card>
+                          <td className="max-w-[250px] px-6 py-5 font-medium text-gray-900">
+                            {rule.title}
+                            {rule.image && (
+                              <img
+                                src={rule.image.url}
+                                alt="Imagem da regra"
+                                className="mt-2 h-12 w-20 rounded border border-gray-200 object-cover"
+                              />
+                            )}
+                          </td>
+                          <td className="max-w-2xl px-6 py-5 leading-relaxed text-gray-700">
+                            <span className="whitespace-pre-wrap">
+                              {rule.description || (
+                                <span className="italic text-gray-400">
+                                  Sem descrição
+                                </span>
+                              )}
+                            </span>
+                          </td>
+                          <td className="whitespace-nowrap px-6 py-5 text-right">
+                            <div className="flex justify-end gap-2">
+                              <Button
+                                variant="secondary"
+                                size="sm"
+                                onClick={() => openModalForEdit(rule)}
+                              >
+                                Editar
+                              </Button>
+                              <Button
+                                variant="danger"
+                                size="sm"
+                                disabled={rule.id === 1}
+                                onClick={() => handleDelete(rule.id)}
+                              >
+                                Excluir
+                              </Button>
+                            </div>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </Card>
+          ))}
+        </div>
       )}
 
       <Modal
@@ -314,18 +643,47 @@ export default function BotRulesPage() {
         size="xl"
       >
         <form onSubmit={handleSubmit} className="flex flex-col gap-5">
-          <Field label="Título" required htmlFor="title">
-            <Input
-              id="title"
-              type="text"
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label="Título" required htmlFor="title">
+              <Input
+                id="title"
+                type="text"
+                required
+                placeholder="Ex: Políticas importantes"
+                value={formData.title}
+                onChange={(e) =>
+                  setFormData({ ...formData, title: e.target.value })
+                }
+              />
+            </Field>
+
+            <Field
+              label="Categoria"
               required
-              placeholder="Ex: Políticas importantes"
-              value={formData.title}
-              onChange={(e) =>
-                setFormData({ ...formData, title: e.target.value })
-              }
-            />
-          </Field>
+              htmlFor="category"
+              hint="A categoria organiza a regra e serve de contexto para a IA."
+            >
+              <Select
+                id="category"
+                value={formData.categoryId ?? ""}
+                onChange={(e) =>
+                  setFormData({
+                    ...formData,
+                    categoryId: e.target.value
+                      ? Number(e.target.value)
+                      : null,
+                  })
+                }
+              >
+                <option value="">Selecione uma categoria</option>
+                {categories.map((category) => (
+                  <option key={category.id} value={category.id}>
+                    {category.name}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+          </div>
 
           <Field
             label="Descrição / gatilho (o que a IA deve saber para usar esta regra)"
@@ -485,6 +843,227 @@ export default function BotRulesPage() {
             </Button>
           </div>
         </form>
+      </Modal>
+
+      <Modal
+        open={isCategoryModalOpen}
+        onClose={closeCategoryManager}
+        title="Categorias de regras"
+        description="Organize as regras por tema. A IA recebe o nome da categoria apenas como contexto."
+        size="lg"
+      >
+        <div className="space-y-6">
+          <div className="rounded-xl border border-gray-200 bg-gray-50 p-4">
+            <h3 className="text-sm font-semibold text-gray-900">
+              {editingCategoryId ? "Editar categoria" : "Nova categoria"}
+            </h3>
+
+            <div className="mt-3 grid gap-3 sm:grid-cols-[1fr_160px]">
+              <Field label="Nome" required htmlFor="category-name">
+                <Input
+                  id="category-name"
+                  value={categoryForm.name}
+                  onChange={(event) =>
+                    setCategoryForm((current) => ({
+                      ...current,
+                      name: event.target.value,
+                    }))
+                  }
+                  placeholder="Ex: Reservas e disponibilidade"
+                />
+              </Field>
+
+              <Field label="Cor" htmlFor="category-color">
+                <Select
+                  id="category-color"
+                  value={categoryForm.color}
+                  onChange={(event) =>
+                    setCategoryForm((current) => ({
+                      ...current,
+                      color: event.target.value as RuleCategoryColor,
+                    }))
+                  }
+                >
+                  {CATEGORY_COLORS.map((color) => (
+                    <option key={color} value={color}>
+                      {COLOR_LABELS[color]}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+            </div>
+
+            <Field
+              label="Descrição"
+              htmlFor="category-description"
+              className="mt-3"
+              hint="Ajuda o usuário a entender o tema. A IA recebe apenas o nome."
+            >
+              <Textarea
+                id="category-description"
+                rows={2}
+                value={categoryForm.description}
+                onChange={(event) =>
+                  setCategoryForm((current) => ({
+                    ...current,
+                    description: event.target.value,
+                  }))
+                }
+                placeholder="Ex: Disponibilidade de datas, lotação e passos para fechar a reserva."
+              />
+            </Field>
+
+            {categoryError && (
+              <p className="mt-3 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">
+                {categoryError}
+              </p>
+            )}
+
+            <div className="mt-3 flex flex-wrap justify-end gap-2">
+              {editingCategoryId && (
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={cancelEditCategory}
+                  disabled={isSavingCategory}
+                >
+                  Cancelar edição
+                </Button>
+              )}
+              <Button
+                size="sm"
+                onClick={saveCategory}
+                disabled={isSavingCategory}
+              >
+                {isSavingCategory
+                  ? "Salvando..."
+                  : editingCategoryId
+                    ? "Salvar alterações"
+                    : "Criar categoria"}
+              </Button>
+            </div>
+          </div>
+
+          <div className="space-y-2">
+            {categories.length === 0 ? (
+              <p className="rounded-lg border border-dashed border-gray-300 p-6 text-center text-sm text-gray-500">
+                Nenhuma categoria cadastrada.
+              </p>
+            ) : (
+              categories.map((category, index) => (
+                <div
+                  key={category.id}
+                  className="flex flex-col gap-3 rounded-lg border border-gray-200 p-3 sm:flex-row sm:items-center sm:justify-between"
+                >
+                  <div className="flex min-w-0 items-start gap-3">
+                    <Badge tone={category.color}>{category.name}</Badge>
+                    <div className="min-w-0">
+                      <p className="text-xs text-gray-500">
+                        {category.ruleCount} regra(s)
+                      </p>
+                      {category.description && (
+                        <p className="mt-0.5 line-clamp-2 text-xs text-gray-600">
+                          {category.description}
+                        </p>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="flex shrink-0 flex-wrap items-center gap-1">
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => moveCategory(category, -1)}
+                      disabled={index === 0}
+                      aria-label="Mover categoria para cima"
+                    >
+                      ↑
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => moveCategory(category, 1)}
+                      disabled={index === categories.length - 1}
+                      aria-label="Mover categoria para baixo"
+                    >
+                      ↓
+                    </Button>
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      onClick={() => startEditCategory(category)}
+                    >
+                      Editar
+                    </Button>
+                    <Button
+                      variant="danger"
+                      size="sm"
+                      onClick={() => requestDeleteCategory(category)}
+                    >
+                      Excluir
+                    </Button>
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
+        </div>
+      </Modal>
+
+      <Modal
+        open={Boolean(deletingCategory)}
+        onClose={() => setDeletingCategory(null)}
+        title="Excluir categoria"
+        size="md"
+      >
+        {deletingCategory && (
+          <div className="space-y-4">
+            <p className="text-sm text-gray-700">
+              A categoria <strong>{deletingCategory.name}</strong> possui{" "}
+              {deletingCategory.ruleCount} regra(s). Escolha para qual categoria
+              elas devem ser movidas antes de excluir.
+            </p>
+
+            <Field label="Mover regras para" htmlFor="reassign-category">
+              <Select
+                id="reassign-category"
+                value={reassignCategoryId ?? ""}
+                onChange={(event) =>
+                  setReassignCategoryId(Number(event.target.value))
+                }
+              >
+                {categories
+                  .filter((category) => category.id !== deletingCategory.id)
+                  .map((category) => (
+                    <option key={category.id} value={category.id}>
+                      {category.name}
+                    </option>
+                  ))}
+              </Select>
+            </Field>
+
+            <div className="flex justify-end gap-2">
+              <Button
+                variant="secondary"
+                onClick={() => setDeletingCategory(null)}
+              >
+                Cancelar
+              </Button>
+              <Button
+                variant="danger"
+                disabled={!reassignCategoryId}
+                onClick={() =>
+                  performDeleteCategory(
+                    deletingCategory.id,
+                    reassignCategoryId ?? undefined,
+                  )
+                }
+              >
+                Mover regras e excluir
+              </Button>
+            </div>
+          </div>
+        )}
       </Modal>
     </Page>
   );
