@@ -4,6 +4,8 @@ Todas as mudanças relevantes do frontend são documentadas aqui.
 
 ## [Não lançado]
 
+## [3.1.0] - 2026-12-13
+
 ### Adicionado
 
 - Seletor de cor livre no gerenciamento de categorias, com suporte a
