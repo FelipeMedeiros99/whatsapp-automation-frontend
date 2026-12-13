@@ -234,8 +234,32 @@ export function Badge({
   );
 }
 
-export function EmptyState({
-  title,
+export function ColorBadge({
+  children,
+  color,
+  className,
+}: {
+  children: ReactNode;
+  color: string;
+  className?: string;
+}) {
+  return (
+    <span
+      className={cx(
+        "inline-flex items-center gap-1.5 rounded-full border border-gray-200 bg-white px-2 py-0.5 text-xs font-medium text-gray-700",
+        className,
+      )}
+    >
+      <span
+        className="h-2.5 w-2.5 shrink-0 rounded-full border border-black/10"
+        style={{ backgroundColor: color }}
+      />
+      {children}
+    </span>
+  );
+}
+
+export function EmptyState({  title,
   description,
 }: {
   title: string;

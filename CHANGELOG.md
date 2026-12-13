@@ -4,6 +4,11 @@ Todas as mudanças relevantes do frontend são documentadas aqui.
 
 ## [Não lançado]
 
+### Adicionado
+
+- Seletor de cor livre no gerenciamento de categorias, com suporte a
+  hexadecimal.
+
 ## [3.0.0] - 2026-12-12
 
 ### Adicionado

@@ -10,13 +10,7 @@ export interface IContact {
   timeoutId: string | null;
 }
 
-export type RuleCategoryColor =
-  | "blue"
-  | "green"
-  | "amber"
-  | "purple"
-  | "gray"
-  | "red";
+export type RuleCategoryColor = string;
 
 export interface IRuleCategoryRef {
   id: number;

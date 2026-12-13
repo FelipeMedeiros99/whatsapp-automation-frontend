@@ -13,12 +13,12 @@ import {
   IBotRule,
   IBotRuleSuggestion,
   IRuleCategory,
-  RuleCategoryColor,
 } from "../../config";
 import {
   Badge,
   Button,
   Card,
+  ColorBadge,
   EmptyState,
   Field,
   Input,
@@ -42,30 +42,27 @@ const EMPTY_FORM = {
   imageCooldownHours: 0,
 };
 
+const DEFAULT_CATEGORY_COLOR = "#3b82f6";
+
 const EMPTY_CATEGORY_FORM = {
   name: "",
   description: "",
-  color: "blue" as RuleCategoryColor,
+  color: DEFAULT_CATEGORY_COLOR,
   isGlobal: false,
 };
 
-const CATEGORY_COLORS: RuleCategoryColor[] = [
-  "blue",
-  "green",
-  "amber",
-  "purple",
-  "gray",
-  "red",
-];
+function toPickerColor(color: string) {
+  const match = /^#?([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/.exec(color.trim());
+  if (!match) return DEFAULT_CATEGORY_COLOR;
 
-const COLOR_LABELS: Record<RuleCategoryColor, string> = {
-  blue: "Azul",
-  green: "Verde",
-  amber: "Âmbar",
-  purple: "Roxo",
-  gray: "Cinza",
-  red: "Vermelho",
-};
+  const hex = match[1].toLowerCase();
+  return hex.length === 3
+    ? `#${hex
+        .split("")
+        .map((char) => char + char)
+        .join("")}`
+    : `#${hex}`;
+}
 
 export default function BotRulesPage() {
   const toast = useToast();
@@ -625,7 +622,7 @@ export default function BotRulesPage() {
         id: 0,
         name: "Sem categoria",
         description: "Regras que ainda não foram classificadas.",
-        color: "gray",
+        color: "#6b7280",
         position: 9999,
         ruleCount: uncategorizedRules.length,
         isGlobal: false,
@@ -709,7 +706,7 @@ export default function BotRulesPage() {
               <div className="flex flex-col gap-2 border-b border-gray-200 bg-gray-50/70 px-5 py-4 sm:flex-row sm:items-start sm:justify-between">
                 <div>
                   <div className="flex flex-wrap items-center gap-2">
-                    <Badge tone={category.color}>{category.name}</Badge>
+                    <ColorBadge color={category.color}>{category.name}</ColorBadge>
                     <span className="text-xs font-medium text-gray-500">
                       {categoryRules.length} regra(s)
                     </span>
@@ -1187,7 +1184,7 @@ export default function BotRulesPage() {
               {editingCategoryId ? "Editar categoria" : "Nova categoria"}
             </h3>
 
-            <div className="mt-3 grid gap-3 sm:grid-cols-[1fr_160px]">
+            <div className="mt-3 grid gap-3 sm:grid-cols-[1fr_220px]">
               <Field label="Nome" required htmlFor="category-name">
                 <Input
                   id="category-name"
@@ -1202,23 +1199,38 @@ export default function BotRulesPage() {
                 />
               </Field>
 
-              <Field label="Cor" htmlFor="category-color">
-                <Select
-                  id="category-color"
-                  value={categoryForm.color}
-                  onChange={(event) =>
-                    setCategoryForm((current) => ({
-                      ...current,
-                      color: event.target.value as RuleCategoryColor,
-                    }))
-                  }
-                >
-                  {CATEGORY_COLORS.map((color) => (
-                    <option key={color} value={color}>
-                      {COLOR_LABELS[color]}
-                    </option>
-                  ))}
-                </Select>
+              <Field
+                label="Cor"
+                htmlFor="category-color"
+                hint="Hexadecimal, ex: #3b82f6."
+              >
+                <div className="flex items-center gap-2">
+                  <input
+                    type="color"
+                    value={toPickerColor(categoryForm.color)}
+                    onChange={(event) =>
+                      setCategoryForm((current) => ({
+                        ...current,
+                        color: event.target.value,
+                      }))
+                    }
+                    aria-label="Selecionar cor da categoria"
+                    className="h-10 w-14 shrink-0 cursor-pointer rounded-lg border border-gray-300 bg-white p-1"
+                  />
+                  <Input
+                    id="category-color"
+                    value={categoryForm.color}
+                    maxLength={7}
+                    onChange={(event) =>
+                      setCategoryForm((current) => ({
+                        ...current,
+                        color: event.target.value,
+                      }))
+                    }
+                    placeholder="#3b82f6"
+                    className="font-mono"
+                  />
+                </div>
               </Field>
             </div>
 
@@ -1307,7 +1319,7 @@ export default function BotRulesPage() {
                   className="flex flex-col gap-3 rounded-lg border border-gray-200 p-3 sm:flex-row sm:items-center sm:justify-between"
                 >
                   <div className="flex min-w-0 items-start gap-3">
-                    <Badge tone={category.color}>{category.name}</Badge>
+                    <ColorBadge color={category.color}>{category.name}</ColorBadge>
                     {category.isGlobal && (
                       <Badge tone="blue">Sempre incluir</Badge>
                     )}
