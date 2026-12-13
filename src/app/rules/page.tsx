@@ -37,7 +37,7 @@ const EMPTY_FORM = {
   categoryId: null as number | null,
   imageId: null as number | null,
   imageEnabled: true,
-  imageCooldownHours: 24,
+  imageCooldownHours: 0,
 };
 
 const EMPTY_CATEGORY_FORM = {
@@ -228,7 +228,13 @@ export default function BotRulesPage() {
     previewObjectUrlRef.current = previewUrl;
     setMediaPreview(previewUrl);
     setSelectedFile(file);
-    setFormData((current) => ({ ...current, imageId: null }));
+    setFormData((current) => ({
+      ...current,
+      imageId: null,
+      imageCooldownHours: current.imageId
+        ? current.imageCooldownHours
+        : 0,
+    }));
     setImageError(null);
 
     if (imageInputRef.current) imageInputRef.current.value = "";
@@ -857,9 +863,7 @@ export default function BotRulesPage() {
               Imagem da regra (opcional)
             </h3>
             <p className="mt-1 text-sm text-gray-500">
-              A IA pode enviar esta imagem quando usar a regra. O envio respeita
-              o cooldown; ela pode reativar com resend quando o cliente pedir
-              para reenviar.
+              Adicione uma imagem para a IA enviar quando usar esta regra.
             </p>
 
             <div className="mt-4 flex flex-wrap items-center gap-3">
@@ -907,57 +911,68 @@ export default function BotRulesPage() {
               <p className="mt-2 text-xs text-red-600">{imageError}</p>
             )}
 
-            <p className="mt-2 text-xs text-gray-500">
-              A imagem é enviada ao salvar. Trocar/remover a imagem ou excluir a
-              regra apaga o arquivo do servidor.
-            </p>
+            {mediaPreview ? (
+              <>
+                <p className="mt-2 text-xs text-gray-500">
+                  A imagem é enviada ao salvar. Trocar/remover a imagem ou
+                  excluir a regra apaga o arquivo do servidor.
+                </p>
 
-            <p className="mt-3 rounded-lg bg-blue-50 p-3 text-xs text-blue-800">
-              A legenda da imagem usa o <strong>conteúdo da regra</strong> como
-              base. A IA pode adaptar o texto com o contexto da conversa.
-            </p>
+                <p className="mt-3 rounded-lg bg-blue-50 p-3 text-xs text-blue-800">
+                  A legenda da imagem usa o{" "}
+                  <strong>conteúdo da regra</strong> como base. A IA pode
+                  adaptar o texto com o contexto da conversa.
+                </p>
 
-            <div className="mt-4 flex flex-wrap items-end gap-6">
-              <Field
-                label="Cooldown da imagem (horas)"
-                htmlFor="image-cooldown"
-                hint="0 desativa o cooldown."
-                className="w-40"
-              >
-                <Input
-                  id="image-cooldown"
-                  type="number"
-                  min={0}
-                  value={formData.imageCooldownHours}
-                  onChange={(event) =>
-                    setFormData((current) => ({
-                      ...current,
-                      imageCooldownHours: Number(event.target.value) || 0,
-                    }))
-                  }
-                />
-              </Field>
+                <div className="mt-4 flex flex-wrap items-end gap-6">
+                  <Field
+                    label="Intervalo entre envios da imagem (horas)"
+                    htmlFor="image-cooldown"
+                    hint="Tempo mínimo para enviar a mesma imagem novamente. 0 permite enviar sempre."
+                    className="w-full sm:w-80"
+                  >
+                    <Input
+                      id="image-cooldown"
+                      type="number"
+                      min={0}
+                      value={formData.imageCooldownHours}
+                      onChange={(event) =>
+                        setFormData((current) => ({
+                          ...current,
+                          imageCooldownHours:
+                            Number(event.target.value) || 0,
+                        }))
+                      }
+                    />
+                  </Field>
 
-              <div className="flex items-center gap-3 pb-5">
-                <Switch
-                  checked={formData.imageEnabled}
-                  onCheckedChange={(checked) =>
-                    setFormData((current) => ({
-                      ...current,
-                      imageEnabled: checked,
-                    }))
-                  }
-                  label={
-                    formData.imageEnabled
-                      ? "Desativar envio de imagem"
-                      : "Ativar envio de imagem"
-                  }
-                />
-                <span className="text-sm font-medium text-gray-700">
-                  Enviar imagem quando esta regra for usada
-                </span>
-              </div>
-            </div>
+                  <div className="flex items-center gap-3 pb-5">
+                    <Switch
+                      checked={formData.imageEnabled}
+                      onCheckedChange={(checked) =>
+                        setFormData((current) => ({
+                          ...current,
+                          imageEnabled: checked,
+                        }))
+                      }
+                      label={
+                        formData.imageEnabled
+                          ? "Desativar envio de imagem"
+                          : "Ativar envio de imagem"
+                      }
+                    />
+                    <span className="text-sm font-medium text-gray-700">
+                      Enviar imagem quando esta regra for usada
+                    </span>
+                  </div>
+                </div>
+              </>
+            ) : (
+              <p className="mt-3 text-xs text-gray-500">
+                Nenhuma imagem adicionada. As opções de envio aparecem depois
+                que você escolher um arquivo.
+              </p>
+            )}
           </div>
 
           <div className="flex justify-end gap-3 border-t border-gray-200 pt-4">
