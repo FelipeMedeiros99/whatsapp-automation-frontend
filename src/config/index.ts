@@ -374,6 +374,21 @@ export class Api {
     }
   }
 
+  async updateAllContactsBotStatus(
+    isBotStoped: boolean,
+  ): Promise<number | null> {
+    try {
+      const response = await this.api.put<{ updated: number }>(
+        "users/bulk/bot-status",
+        { isBotStoped },
+      );
+      return response.data.updated;
+    } catch (e) {
+      console.error("Erro ao atualizar todos os contatos: ", e);
+      return null;
+    }
+  }
+
   async deleteUser(number: string) {
     try {
       const safeNumber = encodeURIComponent(number);

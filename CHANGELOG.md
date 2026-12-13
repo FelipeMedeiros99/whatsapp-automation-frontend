@@ -8,6 +8,8 @@ Todas as mudanças relevantes do frontend são documentadas aqui.
 
 - Seletor de cor livre no gerenciamento de categorias, com suporte a
   hexadecimal.
+- Busca por nome/número, ordenação por data/nome/número e ações em massa na
+  tela de contatos.
 
 ## [3.0.0] - 2026-12-12
 
