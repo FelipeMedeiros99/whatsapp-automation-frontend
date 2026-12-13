@@ -10,6 +10,8 @@ Todas as mudanças relevantes do frontend são documentadas aqui.
   hexadecimal.
 - Busca por nome/número, ordenação por data/nome/número e ações em massa na
   tela de contatos.
+- Categorias de regras em accordion, recolhidas por padrão, com contraste
+  melhorado.
 
 ## [3.0.0] - 2026-12-12
 

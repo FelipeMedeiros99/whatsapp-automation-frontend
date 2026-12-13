@@ -8,6 +8,7 @@ import {
   useMemo,
   useRef,
 } from "react";
+import { FiChevronDown } from "react-icons/fi";
 import {
   api,
   IBotRule,
@@ -27,6 +28,7 @@ import {
   Select,
   Switch,
   Textarea,
+  cx,
 } from "@/components/ui";
 import { MarkdownEditor, MarkdownPreview } from "@/components/MarkdownEditor";
 import { useConfirm } from "@/components/ConfirmProvider";
@@ -73,6 +75,9 @@ export default function BotRulesPage() {
   const [selectedCategoryId, setSelectedCategoryId] = useState<
     number | "all"
   >("all");
+  const [expandedCategoryIds, setExpandedCategoryIds] = useState<
+    Set<number>
+  >(new Set());
 
   const [isModalOpen, setIsModalOpen] = useState<boolean>(false);
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
@@ -160,6 +165,24 @@ export default function BotRulesPage() {
         : (categories[0]?.id ?? null),
     [categories, selectedCategoryId],
   );
+
+  function toggleCategory(categoryId: number) {
+    setExpandedCategoryIds((current) => {
+      const next = new Set(current);
+      if (next.has(categoryId)) next.delete(categoryId);
+      else next.add(categoryId);
+      return next;
+    });
+  }
+
+  function handleCategoryFilterChange(value: string) {
+    const next = value === "all" ? "all" : Number(value);
+    setSelectedCategoryId(next);
+
+    if (next !== "all") {
+      setExpandedCategoryIds((current) => new Set(current).add(next));
+    }
+  }
 
   const openModalForCreate = (categoryId?: number) => {
     if (categories.length === 0) {
@@ -664,11 +687,7 @@ export default function BotRulesPage() {
             id="category-filter"
             value={selectedCategoryId}
             onChange={(event) =>
-              setSelectedCategoryId(
-                event.target.value === "all"
-                  ? "all"
-                  : Number(event.target.value),
-              )
+              handleCategoryFilterChange(event.target.value)
             }
           >
             <option value="all">Todas as categorias</option>
@@ -701,42 +720,92 @@ export default function BotRulesPage() {
         />
       ) : (
         <div className="space-y-6">
-          {visibleGroups.map(({ category, rules: categoryRules }) => (
-            <Card key={category.id} className="overflow-hidden">
-              <div className="flex flex-col gap-2 border-b border-gray-200 bg-gray-50/70 px-5 py-4 sm:flex-row sm:items-start sm:justify-between">
-                <div>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <ColorBadge color={category.color}>{category.name}</ColorBadge>
-                    <span className="text-xs font-medium text-gray-500">
-                      {categoryRules.length} regra(s)
-                    </span>
+          {visibleGroups.map(({ category, rules: categoryRules }) => {
+            const isExpanded = expandedCategoryIds.has(category.id);
+
+            return (
+              <Card key={category.id} className="overflow-hidden">
+              <div
+                className={cx(
+                  "flex flex-col gap-3 bg-white px-5 py-4 transition-colors hover:bg-gray-50/80 sm:flex-row sm:items-start sm:justify-between",
+                  isExpanded && "border-b border-gray-200",
+                )}
+              >
+                <button
+                  type="button"
+                  onClick={() => toggleCategory(category.id)}
+                  aria-expanded={isExpanded}
+                  aria-controls={`category-panel-${category.id}`}
+                  title={
+                    isExpanded ? "Recolher categoria" : "Expandir categoria"
+                  }
+                  className="flex min-w-0 flex-1 items-start gap-3 rounded-lg text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2"
+                >
+                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-gray-200 bg-white text-gray-600 shadow-sm">
+                    <FiChevronDown
+                      className={cx(
+                        "h-4 w-4 transition-transform",
+                        isExpanded && "rotate-180",
+                      )}
+                    />
+                  </span>
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-2.5">
+                      <span
+                        className="h-2.5 w-2.5 shrink-0 rounded-full border border-black/10"
+                        style={{ backgroundColor: category.color }}
+                        aria-hidden
+                      />
+                      <span className="text-base font-semibold text-gray-900">
+                        {category.name}
+                      </span>
+                      <span className="rounded-full bg-gray-100 px-2 py-0.5 text-xs font-medium text-gray-600">
+                        {categoryRules.length} regra(s)
+                      </span>
+                      {category.isGlobal && (
+                        <Badge tone="blue">Sempre incluir</Badge>
+                      )}
+                    </div>
+                    {category.description && (
+                      <p
+                        className={cx(
+                          "mt-1.5 max-w-3xl text-sm text-gray-600",
+                          !isExpanded && "line-clamp-2",
+                        )}
+                      >
+                        {category.description}
+                      </p>
+                    )}
                   </div>
-                  {category.description && (
-                    <p className="mt-1 max-w-3xl text-sm text-gray-600">
-                      {category.description}
-                    </p>
-                  )}
-                </div>
+                </button>
+
                 {category.id !== 0 && (
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    onClick={() => {
-                      setSelectedCategoryId(category.id);
-                      openModalForCreate(category.id);
-                    }}
-                  >
-                    + Regra neste tema
-                  </Button>
+                  <div className="flex shrink-0 items-center gap-2">
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      onClick={() => {
+                        setSelectedCategoryId(category.id);
+                        setExpandedCategoryIds((current) =>
+                          new Set(current).add(category.id),
+                        );
+                        openModalForCreate(category.id);
+                      }}
+                    >
+                      + Regra neste tema
+                    </Button>
+                  </div>
                 )}
               </div>
 
-              {categoryRules.length === 0 ? (
-                <p className="px-5 py-8 text-center text-sm text-gray-500">
-                  Nenhuma regra cadastrada nesta categoria.
-                </p>
-              ) : (
-                <div className="overflow-x-auto">
+              {isExpanded && (
+                <div id={`category-panel-${category.id}`}>
+                  {categoryRules.length === 0 ? (
+                    <p className="px-5 py-8 text-center text-sm text-gray-500">
+                      Nenhuma regra cadastrada nesta categoria.
+                    </p>
+                  ) : (
+                    <div className="overflow-x-auto">
                   <table className="min-w-full divide-y divide-gray-200 text-left text-sm">
                     <thead className="bg-white">
                       <tr>
@@ -808,9 +877,12 @@ export default function BotRulesPage() {
                     </tbody>
                   </table>
                 </div>
+                  )}
+                </div>
               )}
             </Card>
-          ))}
+          );
+        })}
         </div>
       )}
 
@@ -1319,7 +1391,9 @@ export default function BotRulesPage() {
                   className="flex flex-col gap-3 rounded-lg border border-gray-200 p-3 sm:flex-row sm:items-center sm:justify-between"
                 >
                   <div className="flex min-w-0 items-start gap-3">
-                    <ColorBadge color={category.color}>{category.name}</ColorBadge>
+                    <ColorBadge color={category.color}>
+                      {category.name}
+                    </ColorBadge>
                     {category.isGlobal && (
                       <Badge tone="blue">Sempre incluir</Badge>
                     )}
