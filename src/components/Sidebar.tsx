@@ -18,6 +18,7 @@ import {
   FiZap,
 } from "react-icons/fi";
 import { api } from "@/config";
+import { useConfirm } from "@/components/ConfirmProvider";
 import { useToast } from "@/components/ToastProvider";
 
 const links = [
@@ -95,6 +96,7 @@ export default function Sidebar({
   onToggle: () => void;
 }) {
   const toast = useToast();
+  const confirm = useConfirm();
   const pathname = usePathname();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [botEnabled, setBotEnabled] = useState<boolean | null>(null);
@@ -114,13 +116,16 @@ export default function Sidebar({
   async function toggleBot() {
     if (botEnabled === null || isSavingBot) return;
 
-    if (
-      botEnabled &&
-      !window.confirm(
-        "Pausar o bot? O WhatsApp continuará conectado, mas nenhuma resposta automática será enviada.",
-      )
-    ) {
-      return;
+    if (botEnabled) {
+      const confirmed = await confirm({
+        title: "Pausar o bot?",
+        description:
+          "O WhatsApp continuará conectado, mas nenhuma resposta automática será enviada.",
+        confirmLabel: "Pausar bot",
+        cancelLabel: "Manter ativo",
+        tone: "danger",
+      });
+      if (!confirmed) return;
     }
 
     const next = !botEnabled;

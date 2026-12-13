@@ -73,6 +73,8 @@ const buttonVariants = {
     "border border-gray-300 bg-white text-gray-700 hover:bg-gray-50 focus-visible:ring-gray-400",
   danger:
     "border border-red-200 bg-white text-red-600 hover:bg-red-50 focus-visible:ring-red-400",
+  dangerSolid:
+    "bg-red-600 text-white hover:bg-red-700 focus-visible:ring-red-500",
   ghost:
     "text-gray-600 hover:bg-gray-100 hover:text-gray-900 focus-visible:ring-gray-400",
 };

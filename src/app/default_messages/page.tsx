@@ -21,6 +21,7 @@ import {
   Textarea,
 } from "@/components/ui";
 import { useToast } from "@/components/ToastProvider";
+import { useConfirm } from "@/components/ConfirmProvider";
 
 interface TriggerForm {
   name: string;
@@ -53,6 +54,7 @@ const MATCH_LABELS: Record<TriggerMatchMode, string> = {
 
 export default function TriggersPage() {
   const toast = useToast();
+  const confirm = useConfirm();
   const [triggers, setTriggers] = useState<IMessageTrigger[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -285,11 +287,14 @@ export default function TriggersPage() {
   }
 
   async function handleDelete(trigger: IMessageTrigger) {
-    if (
-      !window.confirm(
-        `Excluir o gatilho "${trigger.name ?? trigger.phrase}"? A cadência deixará de ser enviada.`,
-      )
-    ) {
+    const confirmed = await confirm({
+      title: "Excluir gatilho?",
+      description: `O gatilho "${trigger.name ?? trigger.phrase}" será removido e a cadência deixará de ser enviada.`,
+      confirmLabel: "Excluir gatilho",
+      cancelLabel: "Cancelar",
+      tone: "danger",
+    });
+    if (!confirmed) {
       return;
     }
 

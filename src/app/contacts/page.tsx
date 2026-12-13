@@ -12,6 +12,7 @@ import {
   Switch,
 } from "@/components/ui";
 import { useToast } from "@/components/ToastProvider";
+import { useConfirm } from "@/components/ConfirmProvider";
 
 function formatTimestamp(unixString: string) {
   const date = new Date(Number(unixString) * 1000);
@@ -27,6 +28,7 @@ function formatTimestamp(unixString: string) {
 
 export default function ContactsPage() {
   const toast = useToast();
+  const confirm = useConfirm();
   const [contacts, setContacts] = useState<IContact[]>([]);
   const [isLoading, setIsLoading] = useState(true);
 
@@ -92,9 +94,14 @@ export default function ContactsPage() {
   }
 
   async function handleDeleteContact(contactNumber: string) {
-    const confirmed = window.confirm(
-      "Tem certeza que deseja remover este contato? Esta ação não pode ser desfeita.",
-    );
+    const confirmed = await confirm({
+      title: "Remover contato?",
+      description:
+        "O contato e seu histórico serão removidos. Essa ação não pode ser desfeita.",
+      confirmLabel: "Remover contato",
+      cancelLabel: "Cancelar",
+      tone: "danger",
+    });
     if (!confirmed) return;
 
     const previousContacts = [...contacts];

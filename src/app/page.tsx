@@ -9,6 +9,7 @@ import type {
   IDiagnostics,
 } from "@/config";
 import ConnectionDiagnosticsPanel from "@/components/ConnectionDiagnosticsPanel";
+import { useConfirm } from "@/components/ConfirmProvider";
 import {
   buildDiagnosticsReport,
   connectionStateMeta,
@@ -56,6 +57,7 @@ function secondaryButtonClasses(disabled: boolean): string {
 }
 
 export default function Home() {
+  const confirm = useConfirm();
   const [snapshot, setSnapshot] = useState<IConnectionSnapshot | null>(null);
   const [diagnostics, setDiagnostics] = useState<IDiagnostics | null>(null);
   const [qrCodeDataUrl, setQrCodeDataUrl] = useState<string | null>(null);
@@ -270,13 +272,15 @@ export default function Home() {
   }, [applySnapshot, loadDiagnostics, pushEvent]);
 
   const handleReconnect = useCallback(async () => {
-    if (
-      !window.confirm(
-        "Isso encerra a sessão atual do WhatsApp e gera um novo QR Code. Continuar?",
-      )
-    ) {
-      return;
-    }
+    const confirmed = await confirm({
+      title: "Reconectar o WhatsApp?",
+      description:
+        "A sessão atual será encerrada e um novo QR Code será gerado. Você precisará escanear novamente.",
+      confirmLabel: "Reconectar",
+      cancelLabel: "Cancelar",
+      tone: "danger",
+    });
+    if (!confirmed) return;
 
     setIsActionLoading(true);
     pushEvent("warning", "Sessão será encerrada para gerar um novo QR Code");
@@ -299,7 +303,7 @@ export default function Home() {
     } finally {
       setIsActionLoading(false);
     }
-  }, [applySnapshot, handleRetry, loadDiagnostics, pushEvent]);
+  }, [applySnapshot, confirm, handleRetry, loadDiagnostics, pushEvent]);
 
   const handleCopyDiagnostics = useCallback(async () => {
     const report = buildDiagnosticsReport({

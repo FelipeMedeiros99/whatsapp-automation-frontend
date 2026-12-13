@@ -29,6 +29,7 @@ import {
   Textarea,
 } from "@/components/ui";
 import { MarkdownEditor, MarkdownPreview } from "@/components/MarkdownEditor";
+import { useConfirm } from "@/components/ConfirmProvider";
 import { useToast } from "@/components/ToastProvider";
 
 const EMPTY_FORM = {
@@ -68,6 +69,7 @@ const COLOR_LABELS: Record<RuleCategoryColor, string> = {
 
 export default function BotRulesPage() {
   const toast = useToast();
+  const confirm = useConfirm();
   const [rules, setRules] = useState<IBotRule[]>([]);
   const [categories, setCategories] = useState<IRuleCategory[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(true);
@@ -404,9 +406,14 @@ export default function BotRulesPage() {
   };
 
   const handleDelete = async (id: number) => {
-    const isConfirmed = window.confirm(
-      "Deseja realmente excluir esta regra? A IA deixará de utilizá-la imediatamente.",
-    );
+    const isConfirmed = await confirm({
+      title: "Excluir regra?",
+      description:
+        "A IA deixará de utilizar esta regra imediatamente. Essa ação não pode ser desfeita.",
+      confirmLabel: "Excluir regra",
+      cancelLabel: "Manter regra",
+      tone: "danger",
+    });
     if (!isConfirmed) return;
 
     const success = await api.deleteBotRule(id);
@@ -544,11 +551,15 @@ export default function BotRulesPage() {
 
   async function requestDeleteCategory(category: IRuleCategory) {
     if (category.ruleCount === 0) {
-      if (
-        window.confirm(
-          `Excluir a categoria "${category.name}"? Ela não possui regras.`,
-        )
-      ) {
+      const isConfirmed = await confirm({
+        title: "Excluir categoria?",
+        description: `A categoria "${category.name}" não possui regras e será removida.`,
+        confirmLabel: "Excluir categoria",
+        cancelLabel: "Cancelar",
+        tone: "danger",
+      });
+
+      if (isConfirmed) {
         await performDeleteCategory(category.id);
       }
       return;
