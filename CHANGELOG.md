@@ -4,6 +4,8 @@ Todas as mudanças relevantes do frontend são documentadas aqui.
 
 ## [Não lançado]
 
+## [3.2.0] - 2026-12-14
+
 ### Adicionado
 
 - Botão “Analisar regras com IA” e modal com resumo, conflitos, evidências,
@@ -17,6 +19,7 @@ Todas as mudanças relevantes do frontend são documentadas aqui.
   análise.
 - Caixa de explicação para orientar a IA quando não há sugestão automática de
   correção.
+- Botão para gerar novamente a sugestão de correção.
 
 ## [3.1.0] - 2026-12-13
 
