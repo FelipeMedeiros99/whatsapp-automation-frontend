@@ -117,6 +117,52 @@ export interface IBotRuleSuggestion {
   notes: string[];
 }
 
+export type RuleAuditSeverity = "high" | "medium" | "low";
+
+export interface IRuleAuditIssue {
+  title: string;
+  description: string;
+  severity: RuleAuditSeverity;
+  rules: { category: string; title: string }[];
+  evidence: string[];
+  recommendation: string;
+}
+
+export interface IRuleAuditResult {
+  analyzedRules: number;
+  summary: string;
+  conflicts: IRuleAuditIssue[];
+  ambiguities: IRuleAuditIssue[];
+}
+
+export interface IRuleCorrectionFields {
+  title: string;
+  description: string | null;
+  rule: string | null;
+  categoryId: number | null;
+  categoryName: string;
+}
+
+export interface IRuleCorrectionUpdate {
+  ruleId: number;
+  current: IRuleCorrectionFields;
+  suggested: IRuleCorrectionFields;
+}
+
+export interface IRuleCorrectionResult {
+  summary: string;
+  notes: string[];
+  updates: IRuleCorrectionUpdate[];
+}
+
+export interface IRuleCorrectionApplyUpdate {
+  ruleId: number;
+  title: string;
+  description: string | null;
+  rule: string | null;
+  categoryId: number | null;
+}
+
 export type ConnectionState =
   | "starting"
   | "waiting_qr"
@@ -469,6 +515,56 @@ export class Api {
     } catch (e) {
       throw new Error(
         getApiErrorMessage(e, "Falha ao gerar a recomendação da IA."),
+      );
+    }
+  }
+
+  async analyzeBotRules(): Promise<IRuleAuditResult> {
+    try {
+      const response = await this.api.post<IRuleAuditResult>(
+        "bot-rules/ai-analysis",
+        {},
+        { timeout: 120 * 1000 },
+      );
+      return response.data;
+    } catch (e) {
+      throw new Error(
+        getApiErrorMessage(e, "Falha ao analisar as regras da IA."),
+      );
+    }
+  }
+
+  async generateRuleCorrection(
+    issue: IRuleAuditIssue,
+    summary: string,
+  ): Promise<IRuleCorrectionResult> {
+    try {
+      const response = await this.api.post<IRuleCorrectionResult>(
+        "bot-rules/ai-correction",
+        { issue, summary },
+        { timeout: 120 * 1000 },
+      );
+      return response.data;
+    } catch (e) {
+      throw new Error(
+        getApiErrorMessage(e, "Falha ao gerar a correção da regra."),
+      );
+    }
+  }
+
+  async applyRuleCorrection(
+    updates: IRuleCorrectionApplyUpdate[],
+  ): Promise<number> {
+    try {
+      const response = await this.api.post<{ updated: number }>(
+        "bot-rules/ai-correction/apply",
+        { updates },
+        { timeout: 60 * 1000 },
+      );
+      return response.data.updated;
+    } catch (e) {
+      throw new Error(
+        getApiErrorMessage(e, "Falha ao aplicar a correção."),
       );
     }
   }

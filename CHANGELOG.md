@@ -4,6 +4,14 @@ Todas as mudanças relevantes do frontend são documentadas aqui.
 
 ## [Não lançado]
 
+### Adicionado
+
+- Botão “Analisar regras com IA” e modal com resumo, conflitos, evidências,
+  ambiguidades e recomendações.
+- Botão para salvar o relatório da análise em PDF.
+- Botão “Gerar correção” por problema, com Antes/Depois inline, aceite,
+  descarte e opção de reanalisar as regras.
+
 ## [3.1.0] - 2026-12-13
 
 ### Adicionado

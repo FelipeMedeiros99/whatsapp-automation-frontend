@@ -8,12 +8,24 @@ import {
   useMemo,
   useRef,
 } from "react";
-import { FiChevronDown } from "react-icons/fi";
+import {
+  FiChevronDown,
+  FiCpu,
+  FiDownload,
+  FiPlus,
+  FiRefreshCw,
+  FiTag,
+} from "react-icons/fi";
 import {
   api,
   IBotRule,
   IBotRuleSuggestion,
+  IRuleAuditIssue,
+  IRuleAuditResult,
   IRuleCategory,
+  IRuleCorrectionResult,
+  IRuleCorrectionUpdate,
+  RuleAuditSeverity,
 } from "../../config";
 import {
   Badge,
@@ -33,6 +45,7 @@ import {
 import { MarkdownEditor, MarkdownPreview } from "@/components/MarkdownEditor";
 import { useConfirm } from "@/components/ConfirmProvider";
 import { useToast } from "@/components/ToastProvider";
+import { downloadRuleAuditPdf } from "@/lib/ruleAuditPdf";
 
 const EMPTY_FORM = {
   title: "",
@@ -66,6 +79,338 @@ function toPickerColor(color: string) {
     : `#${hex}`;
 }
 
+const auditSeverityMeta: Record<
+  RuleAuditSeverity,
+  { label: string; tone: "red" | "amber" | "blue" }
+> = {
+  high: { label: "Alta", tone: "red" },
+  medium: { label: "Média", tone: "amber" },
+  low: { label: "Baixa", tone: "blue" },
+};
+
+function CorrectionRulePreview({
+  update,
+}: {
+  update: IRuleCorrectionUpdate;
+}) {
+  const before = update.current;
+  const after = update.suggested;
+
+  return (
+    <div className="rounded-lg border border-gray-200 bg-white p-3">
+      <div className="mb-3 flex flex-wrap items-center gap-2">
+        <Badge>
+          {before.categoryName} / {before.title}
+        </Badge>
+        {before.title !== after.title && (
+          <Badge tone="amber">Título alterado</Badge>
+        )}
+        {before.categoryId !== after.categoryId && (
+          <Badge tone="amber">Categoria alterada</Badge>
+        )}
+      </div>
+
+      <div className="grid gap-3 lg:grid-cols-2">
+        <div className="rounded-lg border border-gray-200 bg-gray-50 p-3">
+          <p className="text-[11px] font-semibold uppercase tracking-wide text-gray-500">
+            Antes
+          </p>
+          <p className="mt-2 text-xs text-gray-600">
+            <span className="font-semibold text-gray-700">Título:</span>{" "}
+            {before.title}
+          </p>
+          <p className="mt-1 text-xs text-gray-600">
+            <span className="font-semibold text-gray-700">Categoria:</span>{" "}
+            {before.categoryName}
+          </p>
+          <p className="mt-1 whitespace-pre-wrap text-xs text-gray-600">
+            <span className="font-semibold text-gray-700">Descrição:</span>{" "}
+            {before.description || "—"}
+          </p>
+          <div className="mt-2 max-h-48 overflow-y-auto rounded-lg border border-gray-200 bg-white p-3">
+            <MarkdownPreview value={before.rule ?? ""} />
+          </div>
+        </div>
+
+        <div className="rounded-lg border border-green-200 bg-green-50/40 p-3">
+          <p className="text-[11px] font-semibold uppercase tracking-wide text-green-700">
+            Depois
+          </p>
+          <p className="mt-2 text-xs text-gray-700">
+            <span className="font-semibold">Título:</span> {after.title}
+          </p>
+          <p className="mt-1 text-xs text-gray-700">
+            <span className="font-semibold">Categoria:</span>{" "}
+            {after.categoryName}
+          </p>
+          <p className="mt-1 whitespace-pre-wrap text-xs text-gray-700">
+            <span className="font-semibold">Descrição:</span>{" "}
+            {after.description || "—"}
+          </p>
+          <div className="mt-2 max-h-48 overflow-y-auto rounded-lg border border-green-200 bg-white p-3">
+            <MarkdownPreview value={after.rule ?? ""} />
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function AuditIssueCard({
+  issue,
+  auditSummary,
+  onRulesUpdated,
+}: {
+  issue: IRuleAuditIssue;
+  auditSummary: string;
+  onRulesUpdated: () => Promise<void>;
+}) {
+  const toast = useToast();
+  const severity = auditSeverityMeta[issue.severity] ?? auditSeverityMeta.medium;
+  const [isGenerating, setIsGenerating] = useState(false);
+  const [correction, setCorrection] =
+    useState<IRuleCorrectionResult | null>(null);
+  const [isApplying, setIsApplying] = useState(false);
+  const [isApplied, setIsApplied] = useState(false);
+
+  useEffect(() => {
+    setCorrection(null);
+    setIsApplied(false);
+  }, [issue]);
+
+  async function handleGenerateCorrection() {
+    if (issue.rules.length === 0) return;
+
+    setIsGenerating(true);
+
+    try {
+      const result = await api.generateRuleCorrection(issue, auditSummary);
+      setCorrection(result);
+
+      if (result.updates.length === 0) {
+        toast.info("Nenhuma alteração sugerida", result.summary);
+      }
+    } catch (error) {
+      toast.error(
+        "Falha ao gerar a correção",
+        error instanceof Error
+          ? error.message
+          : "Não foi possível gerar a correção.",
+      );
+    } finally {
+      setIsGenerating(false);
+    }
+  }
+
+  async function handleApplyCorrection() {
+    if (!correction || correction.updates.length === 0) return;
+
+    setIsApplying(true);
+
+    try {
+      const updated = await api.applyRuleCorrection(
+        correction.updates.map((update) => ({
+          ruleId: update.ruleId,
+          title: update.suggested.title,
+          description: update.suggested.description,
+          rule: update.suggested.rule,
+          categoryId: update.suggested.categoryId,
+        })),
+      );
+
+      await onRulesUpdated();
+      setCorrection(null);
+      setIsApplied(true);
+      toast.success(
+        "Correção aplicada",
+        `${updated} regra(s) atualizada(s). Reanalise para confirmar.`,
+      );
+    } catch (error) {
+      toast.error(
+        "Falha ao aplicar a correção",
+        error instanceof Error
+          ? error.message
+          : "Não foi possível aplicar a correção.",
+      );
+    } finally {
+      setIsApplying(false);
+    }
+  }
+
+  return (
+    <div className="rounded-xl border border-gray-200 bg-white p-4">
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <h4 className="text-sm font-semibold text-gray-900">{issue.title}</h4>
+        <div className="flex flex-wrap items-center gap-2">
+          {isApplied && <Badge tone="green">Correção aplicada</Badge>}
+          <Badge tone={severity.tone}>{severity.label}</Badge>
+        </div>
+      </div>
+
+      {issue.description && (
+        <p className="mt-2 whitespace-pre-wrap text-sm text-gray-700">
+          {issue.description}
+        </p>
+      )}
+
+      {issue.rules.length > 0 && (
+        <div className="mt-3 flex flex-wrap gap-1.5">
+          {issue.rules.map((rule) => (
+            <Badge key={`${rule.category}-${rule.title}`}>
+              {rule.category} / {rule.title}
+            </Badge>
+          ))}
+        </div>
+      )}
+
+      {issue.evidence.length > 0 && (
+        <div className="mt-3 space-y-1.5">
+          <p className="text-xs font-semibold uppercase tracking-wide text-gray-500">
+            Evidências
+          </p>
+          {issue.evidence.map((item, index) => (
+            <p
+              key={index}
+              className="whitespace-pre-wrap rounded-lg bg-gray-50 px-3 py-2 font-mono text-xs text-gray-700"
+            >
+              {item}
+            </p>
+          ))}
+        </div>
+      )}
+
+      {issue.recommendation && (
+        <div className="mt-3 rounded-lg border border-blue-100 bg-blue-50 p-3 text-sm text-blue-900">
+          <span className="font-semibold">Recomendação: </span>
+          {issue.recommendation}
+        </div>
+      )}
+
+      {!correction && !isApplied && (
+        <div className="mt-4 flex flex-wrap justify-end gap-2 border-t border-gray-100 pt-3">
+          {issue.rules.length > 0 ? (
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={handleGenerateCorrection}
+              disabled={isGenerating || isApplying}
+            >
+              <FiCpu className="h-4 w-4" />
+              {isGenerating ? "Gerando correção..." : "Gerar correção"}
+            </Button>
+          ) : (
+            <span className="text-xs text-gray-500">
+              Sem regras vinculadas para gerar correção.
+            </span>
+          )}
+        </div>
+      )}
+
+      {isApplied && (
+        <p className="mt-4 rounded-lg border border-green-200 bg-green-50 p-3 text-xs text-green-800">
+          Correção aplicada. Use “Reanalisar regras” para verificar se o
+          problema foi resolvido.
+        </p>
+      )}
+
+      {correction && (
+        <div className="mt-4 rounded-xl border border-green-200 bg-green-50/40 p-4">
+          <div>
+            <h5 className="text-sm font-semibold text-gray-900">
+              Sugestão de correção
+            </h5>
+            <p className="mt-1 whitespace-pre-wrap text-sm text-gray-700">
+              {correction.summary}
+            </p>
+          </div>
+
+          {correction.notes.length > 0 && (
+            <ul className="mt-2 list-disc space-y-1 pl-5 text-xs text-gray-600">
+              {correction.notes.map((note, index) => (
+                <li key={index}>{note}</li>
+              ))}
+            </ul>
+          )}
+
+          {correction.updates.length === 0 ? (
+            <p className="mt-3 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">
+              A IA não sugeriu alterações automáticas para este problema.
+            </p>
+          ) : (
+            <div className="mt-3 space-y-3">
+              {correction.updates.map((update) => (
+                <CorrectionRulePreview key={update.ruleId} update={update} />
+              ))}
+            </div>
+          )}
+
+          <div className="mt-4 flex flex-wrap justify-end gap-2 border-t border-green-200/70 pt-3">
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => setCorrection(null)}
+              disabled={isApplying}
+            >
+              Descartar
+            </Button>
+            <Button
+              size="sm"
+              onClick={handleApplyCorrection}
+              disabled={isApplying || correction.updates.length === 0}
+            >
+              {isApplying ? "Aplicando..." : "Aceitar correção"}
+            </Button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function AuditSection({
+  title,
+  issues,
+  tone,
+  emptyMessage,
+  auditSummary,
+  onRulesUpdated,
+}: {
+  title: string;
+  issues: IRuleAuditIssue[];
+  tone: "red" | "amber";
+  emptyMessage: string;
+  auditSummary: string;
+  onRulesUpdated: () => Promise<void>;
+}) {
+  return (
+    <section>
+      <div className="mb-2 flex items-center gap-2">
+        <h3 className="text-base font-semibold text-gray-900">{title}</h3>
+        <Badge tone={issues.length > 0 ? tone : "green"}>
+          {issues.length}
+        </Badge>
+      </div>
+
+      {issues.length === 0 ? (
+        <p className="rounded-lg border border-gray-200 bg-gray-50 p-3 text-sm text-gray-600">
+          {emptyMessage}
+        </p>
+      ) : (
+        <div className="space-y-3">
+          {issues.map((issue, index) => (
+            <AuditIssueCard
+              key={`${issue.title}-${index}`}
+              issue={issue}
+              auditSummary={auditSummary}
+              onRulesUpdated={onRulesUpdated}
+            />
+          ))}
+        </div>
+      )}
+    </section>
+  );
+}
+
 export default function BotRulesPage() {
   const toast = useToast();
   const confirm = useConfirm();
@@ -82,6 +427,8 @@ export default function BotRulesPage() {
   const [isModalOpen, setIsModalOpen] = useState<boolean>(false);
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   const [editingRuleId, setEditingRuleId] = useState<number | null>(null);
+  const [isAnalyzingRules, setIsAnalyzingRules] = useState(false);
+  const [auditResult, setAuditResult] = useState<IRuleAuditResult | null>(null);
 
   const [formData, setFormData] = useState(EMPTY_FORM);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
@@ -452,6 +799,50 @@ export default function BotRulesPage() {
     );
   };
 
+  async function handleAnalyzeRules() {
+    if (rules.length === 0) {
+      toast.info(
+        "Nenhuma regra para analisar",
+        "Cadastre pelo menos uma regra antes de pedir a análise.",
+      );
+      return;
+    }
+
+    setIsAnalyzingRules(true);
+
+    try {
+      const result = await api.analyzeBotRules();
+      setAuditResult(result);
+    } catch (error) {
+      const message =
+        error instanceof Error
+          ? error.message
+          : "Falha ao analisar as regras da IA.";
+      toast.error("Falha ao analisar as regras", message);
+    } finally {
+      setIsAnalyzingRules(false);
+    }
+  }
+
+  async function handleDownloadAuditPdf() {
+    if (!auditResult) return;
+
+    try {
+      await downloadRuleAuditPdf(auditResult);
+      toast.success(
+        "Relatório PDF gerado",
+        "O download do arquivo foi iniciado.",
+      );
+    } catch (error) {
+      toast.error(
+        "Falha ao gerar o PDF",
+        error instanceof Error
+          ? error.message
+          : "Não foi possível gerar o relatório.",
+      );
+    }
+  }
+
   function openCategoryManager() {
     setCategoryError(null);
     setEditingCategoryId(null);
@@ -670,10 +1061,24 @@ export default function BotRulesPage() {
       description="Organize o conhecimento do assistente por tema e mantenha as diretrizes de comportamento."
       actions={
         <>
+          <Button
+            variant="secondary"
+            onClick={handleAnalyzeRules}
+            disabled={isAnalyzingRules || isLoading}
+          >
+            <FiCpu className="h-4 w-4" />
+            {isAnalyzingRules
+              ? "Analisando regras..."
+              : "Analisar regras com IA"}
+          </Button>
           <Button variant="secondary" onClick={openCategoryManager}>
+            <FiTag className="h-4 w-4" />
             Gerenciar categorias
           </Button>
-          <Button onClick={() => openModalForCreate()}>+ Nova regra</Button>
+          <Button onClick={() => openModalForCreate()}>
+            <FiPlus className="h-4 w-4" />
+            Nova regra
+          </Button>
         </>
       }
     >
@@ -1507,6 +1912,79 @@ export default function BotRulesPage() {
               >
                 Mover regras e excluir
               </Button>
+            </div>
+          </div>
+        )}
+      </Modal>
+
+      <Modal
+        open={Boolean(auditResult)}
+        onClose={() => setAuditResult(null)}
+        title="Análise das regras pela IA"
+        description="Conflitos e pontos de melhoria encontrados nas regras cadastradas."
+        size="xl"
+      >
+        {auditResult && (
+          <div className="space-y-6">
+            <div className="rounded-xl border border-blue-200 bg-blue-50 p-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="text-sm font-semibold text-blue-900">
+                  Resumo
+                </h3>
+                <Badge tone="blue">
+                  {auditResult.analyzedRules} regra(s) analisada(s)
+                </Badge>
+              </div>
+              <p className="mt-2 whitespace-pre-wrap text-sm leading-relaxed text-blue-900">
+                {auditResult.summary}
+              </p>
+            </div>
+
+            <AuditSection
+              title="Conflitos encontrados"
+              issues={auditResult.conflicts}
+              tone="red"
+              emptyMessage="Nenhum conflito encontrado."
+              auditSummary={auditResult.summary}
+              onRulesUpdated={refreshData}
+            />
+
+            <AuditSection
+              title="Pontos que precisam de mais clareza"
+              issues={auditResult.ambiguities}
+              tone="amber"
+              emptyMessage="Nenhum ponto ambíguo encontrado."
+              auditSummary={auditResult.summary}
+              onRulesUpdated={refreshData}
+            />
+
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-gray-200 pt-4">
+              <Button
+                variant="secondary"
+                onClick={handleAnalyzeRules}
+                disabled={isAnalyzingRules}
+              >
+                <FiRefreshCw
+                  className={cx(
+                    "h-4 w-4",
+                    isAnalyzingRules && "animate-spin",
+                  )}
+                />
+                {isAnalyzingRules ? "Reanalisando..." : "Reanalisar regras"}
+              </Button>
+
+              <div className="flex flex-wrap justify-end gap-2">
+                <Button onClick={handleDownloadAuditPdf}>
+                  <FiDownload className="h-4 w-4" />
+                  Salvar relatório em PDF
+                </Button>
+                <Button
+                  variant="secondary"
+                  onClick={() => setAuditResult(null)}
+                >
+                  Fechar
+                </Button>
+              </div>
             </div>
           </div>
         )}
