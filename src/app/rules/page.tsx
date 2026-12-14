@@ -7,14 +7,16 @@ import {
   FormEvent,
   useMemo,
   useRef,
+  useId,
 } from "react";
 import {
+  FiCheck,
   FiChevronDown,
   FiCpu,
-  FiDownload,
   FiPlus,
   FiRefreshCw,
   FiTag,
+  FiX,
 } from "react-icons/fi";
 import {
   api,
@@ -23,6 +25,7 @@ import {
   IRuleAuditIssue,
   IRuleAuditResult,
   IRuleCategory,
+  IRuleCorrectionFields,
   IRuleCorrectionResult,
   IRuleCorrectionUpdate,
   RuleAuditSeverity,
@@ -45,7 +48,6 @@ import {
 import { MarkdownEditor, MarkdownPreview } from "@/components/MarkdownEditor";
 import { useConfirm } from "@/components/ConfirmProvider";
 import { useToast } from "@/components/ToastProvider";
-import { downloadRuleAuditPdf } from "@/lib/ruleAuditPdf";
 
 const EMPTY_FORM = {
   title: "",
@@ -88,13 +90,105 @@ const auditSeverityMeta: Record<
   low: { label: "Baixa", tone: "blue" },
 };
 
+type AuditIssueStatus = "corrected" | "rejected";
+
+function AuditProgress({
+  total,
+  corrected,
+  rejected,
+}: {
+  total: number;
+  corrected: number;
+  rejected: number;
+}) {
+  const resolved = corrected + rejected;
+  const pending = Math.max(0, total - resolved);
+  const correctedPercent = total > 0 ? (corrected / total) * 100 : 0;
+  const rejectedPercent = total > 0 ? (rejected / total) * 100 : 0;
+  const resolvedPercent = total > 0 ? Math.round((resolved / total) * 100) : 0;
+
+  return (
+    <div className="rounded-xl border border-gray-200 bg-white p-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h3 className="text-sm font-semibold text-gray-900">
+          Progresso das correções
+        </h3>
+        <span className="text-xs font-medium text-gray-500">
+          {resolved} de {total} revisado(s) · {resolvedPercent}%
+        </span>
+      </div>
+
+      <div className="mt-3 flex h-2.5 w-full overflow-hidden rounded-full bg-gray-200">
+        <div
+          className="bg-green-500 transition-all duration-300"
+          style={{ width: `${correctedPercent}%` }}
+          title={`Corrigidas: ${corrected}`}
+        />
+        <div
+          className="bg-red-400 transition-all duration-300"
+          style={{ width: `${rejectedPercent}%` }}
+          title={`Rejeitadas: ${rejected}`}
+        />
+      </div>
+
+      <div className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-1 text-xs text-gray-600">
+        <span className="inline-flex items-center gap-1.5">
+          <span className="h-2 w-2 rounded-full bg-green-500" />
+          Corrigidas:{" "}
+          <strong className="font-semibold text-gray-800">{corrected}</strong>
+        </span>
+        <span className="inline-flex items-center gap-1.5">
+          <span className="h-2 w-2 rounded-full bg-red-400" />
+          Rejeitadas:{" "}
+          <strong className="font-semibold text-gray-800">{rejected}</strong>
+        </span>
+        <span className="inline-flex items-center gap-1.5">
+          <span className="h-2 w-2 rounded-full bg-gray-300" />
+          Pendentes:{" "}
+          <strong className="font-semibold text-gray-800">{pending}</strong>
+        </span>
+      </div>
+    </div>
+  );
+}
+
+function getCorrectionChanges(update: IRuleCorrectionUpdate) {
+  const before = update.current;
+  const after = update.suggested;
+
+  return {
+    title: before.title !== after.title,
+    category: before.categoryId !== after.categoryId,
+    description:
+      (before.description ?? "") !== (after.description ?? ""),
+    rule: (before.rule ?? "") !== (after.rule ?? ""),
+  };
+}
+
+function correctionHasChanges(correction: IRuleCorrectionResult) {
+  return correction.updates.some((update) =>
+    Object.values(getCorrectionChanges(update)).some(Boolean),
+  );
+}
+
 function CorrectionRulePreview({
   update,
+  categories,
+  disabled,
+  onChange,
 }: {
   update: IRuleCorrectionUpdate;
+  categories: IRuleCategory[];
+  disabled?: boolean;
+  onChange: (patch: Partial<IRuleCorrectionFields>) => void;
 }) {
   const before = update.current;
   const after = update.suggested;
+  const changes = getCorrectionChanges(update);
+  const changedCount = Object.values(changes).filter(Boolean).length;
+  const categoryExists = categories.some(
+    (category) => category.id === after.categoryId,
+  );
 
   return (
     <div className="rounded-lg border border-gray-200 bg-white p-3">
@@ -102,12 +196,14 @@ function CorrectionRulePreview({
         <Badge>
           {before.categoryName} / {before.title}
         </Badge>
-        {before.title !== after.title && (
-          <Badge tone="amber">Título alterado</Badge>
-        )}
-        {before.categoryId !== after.categoryId && (
+        {changes.title && <Badge tone="amber">Título alterado</Badge>}
+        {changes.category && (
           <Badge tone="amber">Categoria alterada</Badge>
         )}
+        {changes.description && (
+          <Badge tone="amber">Descrição alterada</Badge>
+        )}
+        {changes.rule && <Badge tone="amber">Conteúdo alterado</Badge>}
       </div>
 
       <div className="grid gap-3 lg:grid-cols-2">
@@ -115,20 +211,55 @@ function CorrectionRulePreview({
           <p className="text-[11px] font-semibold uppercase tracking-wide text-gray-500">
             Antes
           </p>
-          <p className="mt-2 text-xs text-gray-600">
-            <span className="font-semibold text-gray-700">Título:</span>{" "}
-            {before.title}
-          </p>
-          <p className="mt-1 text-xs text-gray-600">
-            <span className="font-semibold text-gray-700">Categoria:</span>{" "}
-            {before.categoryName}
-          </p>
-          <p className="mt-1 whitespace-pre-wrap text-xs text-gray-600">
-            <span className="font-semibold text-gray-700">Descrição:</span>{" "}
-            {before.description || "—"}
-          </p>
-          <div className="mt-2 max-h-48 overflow-y-auto rounded-lg border border-gray-200 bg-white p-3">
-            <MarkdownPreview value={before.rule ?? ""} />
+
+          <div className="mt-3 space-y-3">
+            {changes.title && (
+              <div>
+                <p className="text-sm font-medium text-gray-700">Título</p>
+                <p className="mt-1.5 rounded-lg border border-gray-200 bg-white px-3 py-2 text-xs text-gray-700">
+                  {before.title}
+                </p>
+              </div>
+            )}
+
+            {changes.category && (
+              <div>
+                <p className="text-sm font-medium text-gray-700">
+                  Categoria
+                </p>
+                <p className="mt-1.5 rounded-lg border border-gray-200 bg-white px-3 py-2 text-xs text-gray-700">
+                  {before.categoryName}
+                </p>
+              </div>
+            )}
+
+            {changes.description && (
+              <div>
+                <p className="text-sm font-medium text-gray-700">
+                  Descrição
+                </p>
+                <p className="mt-1.5 whitespace-pre-wrap rounded-lg border border-gray-200 bg-white p-3 text-xs leading-relaxed text-gray-700">
+                  {before.description || "—"}
+                </p>
+              </div>
+            )}
+
+            {changes.rule && (
+              <div>
+                <p className="text-sm font-medium text-gray-700">
+                  Conteúdo da regra
+                </p>
+                <div className="mt-1.5 rounded-lg border border-gray-200 bg-white p-3">
+                  <MarkdownPreview value={before.rule ?? ""} />
+                </div>
+              </div>
+            )}
+
+            {changedCount === 0 && (
+              <p className="rounded-lg border border-gray-200 bg-white p-3 text-xs text-gray-600">
+                Nenhum campo diferente do texto original.
+              </p>
+            )}
           </div>
         </div>
 
@@ -136,19 +267,109 @@ function CorrectionRulePreview({
           <p className="text-[11px] font-semibold uppercase tracking-wide text-green-700">
             Depois
           </p>
-          <p className="mt-2 text-xs text-gray-700">
-            <span className="font-semibold">Título:</span> {after.title}
+          <p className="mt-1 text-xs text-green-800">
+            {changedCount > 0
+              ? `Ajuste ${
+                  changedCount > 1 ? "os campos abaixo" : "o campo abaixo"
+                } antes de aceitar.`
+              : "Nenhum campo diferente do texto original."}
           </p>
-          <p className="mt-1 text-xs text-gray-700">
-            <span className="font-semibold">Categoria:</span>{" "}
-            {after.categoryName}
-          </p>
-          <p className="mt-1 whitespace-pre-wrap text-xs text-gray-700">
-            <span className="font-semibold">Descrição:</span>{" "}
-            {after.description || "—"}
-          </p>
-          <div className="mt-2 max-h-48 overflow-y-auto rounded-lg border border-green-200 bg-white p-3">
-            <MarkdownPreview value={after.rule ?? ""} />
+
+          <div className="mt-3 space-y-3">
+            {changes.title && (
+              <Field
+                label="Título"
+                htmlFor={`correction-title-${update.ruleId}`}
+              >
+                <Input
+                  id={`correction-title-${update.ruleId}`}
+                  value={after.title}
+                  onChange={(event) =>
+                    onChange({ title: event.target.value })
+                  }
+                  disabled={disabled}
+                />
+              </Field>
+            )}
+
+            {changes.category && (
+              <Field
+                label="Categoria"
+                htmlFor={`correction-category-${update.ruleId}`}
+              >
+                <Select
+                  id={`correction-category-${update.ruleId}`}
+                  value={after.categoryId ?? ""}
+                  onChange={(event) => {
+                    const value = event.target.value;
+                    if (!value) {
+                      onChange({
+                        categoryId: null,
+                        categoryName: "Sem categoria",
+                      });
+                      return;
+                    }
+
+                    const categoryId = Number(value);
+                    const category = categories.find(
+                      (item) => item.id === categoryId,
+                    );
+                    onChange({
+                      categoryId,
+                      categoryName: category?.name ?? after.categoryName,
+                    });
+                  }}
+                  disabled={disabled}
+                >
+                  <option value="">Sem categoria</option>
+                  {categories.map((category) => (
+                    <option key={category.id} value={category.id}>
+                      {category.name}
+                    </option>
+                  ))}
+                  {after.categoryId !== null && !categoryExists && (
+                    <option value={after.categoryId}>
+                      {after.categoryName}
+                    </option>
+                  )}
+                </Select>
+              </Field>
+            )}
+
+            {changes.description && (
+              <Field
+                label="Descrição"
+                htmlFor={`correction-description-${update.ruleId}`}
+              >
+                <Textarea
+                  id={`correction-description-${update.ruleId}`}
+                  rows={2}
+                  value={after.description ?? ""}
+                  onChange={(event) =>
+                    onChange({
+                      description: event.target.value || null,
+                    })
+                  }
+                  disabled={disabled}
+                />
+              </Field>
+            )}
+
+            {changes.rule && (
+              <Field
+                label="Conteúdo da regra"
+                htmlFor={`correction-rule-${update.ruleId}`}
+              >
+                <MarkdownEditor
+                  id={`correction-rule-${update.ruleId}`}
+                  value={after.rule ?? ""}
+                  onChange={(value) => onChange({ rule: value })}
+                  initialMode="preview"
+                  rows={8}
+                  disabled={disabled}
+                />
+              </Field>
+            )}
           </div>
         </div>
       </div>
@@ -159,24 +380,68 @@ function CorrectionRulePreview({
 function AuditIssueCard({
   issue,
   auditSummary,
+  categories,
+  status,
+  onStatusChange,
   onRulesUpdated,
 }: {
   issue: IRuleAuditIssue;
   auditSummary: string;
+  categories: IRuleCategory[];
+  status?: AuditIssueStatus;
+  onStatusChange: (status: AuditIssueStatus | null) => void;
   onRulesUpdated: () => Promise<void>;
 }) {
   const toast = useToast();
   const severity = auditSeverityMeta[issue.severity] ?? auditSeverityMeta.medium;
+  const guidanceId = useId();
   const [isGenerating, setIsGenerating] = useState(false);
+  const [isGeneratingWithGuidance, setIsGeneratingWithGuidance] =
+    useState(false);
+  const [guidance, setGuidance] = useState("");
   const [correction, setCorrection] =
     useState<IRuleCorrectionResult | null>(null);
   const [isApplying, setIsApplying] = useState(false);
-  const [isApplied, setIsApplied] = useState(false);
+  const isApplied = status === "corrected";
+  const isRejected = status === "rejected";
 
   useEffect(() => {
     setCorrection(null);
-    setIsApplied(false);
+    setGuidance("");
   }, [issue]);
+
+  function updateSuggested(
+    ruleId: number,
+    patch: Partial<IRuleCorrectionFields>,
+  ) {
+    setCorrection((current) => {
+      if (!current) return current;
+
+      return {
+        ...current,
+        updates: current.updates.map((update) =>
+          update.ruleId === ruleId
+            ? { ...update, suggested: { ...update.suggested, ...patch } }
+            : update,
+        ),
+      };
+    });
+  }
+
+  function handleRejectRecommendation() {
+    setCorrection(null);
+    setGuidance("");
+    onStatusChange("rejected");
+    toast.info(
+      "Recomendação rejeitada",
+      "O problema foi marcado como revisado e não precisa de correção.",
+    );
+  }
+
+  function handleDiscardCorrection() {
+    setCorrection(null);
+    setGuidance("");
+  }
 
   async function handleGenerateCorrection() {
     if (issue.rules.length === 0) return;
@@ -186,6 +451,7 @@ function AuditIssueCard({
     try {
       const result = await api.generateRuleCorrection(issue, auditSummary);
       setCorrection(result);
+      setGuidance("");
 
       if (result.updates.length === 0) {
         toast.info("Nenhuma alteração sugerida", result.summary);
@@ -202,8 +468,64 @@ function AuditIssueCard({
     }
   }
 
+  async function handleGenerateWithGuidance() {
+    const instruction = guidance.trim();
+    if (!instruction) return;
+
+    setIsGeneratingWithGuidance(true);
+
+    try {
+      const result = await api.generateRuleCorrection(
+        issue,
+        auditSummary,
+        instruction,
+      );
+      setCorrection(result);
+
+      if (result.updates.length === 0) {
+        toast.info(
+          "Ainda sem sugestão automática",
+          "A IA não conseguiu gerar alterações com essa explicação. Tente detalhar mais a regra.",
+        );
+      } else {
+        setGuidance("");
+        toast.success(
+          "Sugestão atualizada",
+          "Confira o Antes/Depois e ajuste se necessário.",
+        );
+      }
+    } catch (error) {
+      toast.error(
+        "Falha ao gerar a sugestão",
+        error instanceof Error
+          ? error.message
+          : "Não foi possível gerar a sugestão com a explicação.",
+      );
+    } finally {
+      setIsGeneratingWithGuidance(false);
+    }
+  }
+
   async function handleApplyCorrection() {
     if (!correction || correction.updates.length === 0) return;
+
+    if (
+      correction.updates.some((update) => !update.suggested.title.trim())
+    ) {
+      toast.error(
+        "Título obrigatório",
+        "Todas as regras precisam de um título antes de aceitar a correção.",
+      );
+      return;
+    }
+
+    if (!correctionHasChanges(correction)) {
+      toast.info(
+        "Nenhuma alteração",
+        "Ajuste a sugestão antes de aceitar ou descarte a correção.",
+      );
+      return;
+    }
 
     setIsApplying(true);
 
@@ -220,7 +542,8 @@ function AuditIssueCard({
 
       await onRulesUpdated();
       setCorrection(null);
-      setIsApplied(true);
+      setGuidance("");
+      onStatusChange("corrected");
       toast.success(
         "Correção aplicada",
         `${updated} regra(s) atualizada(s). Reanalise para confirmar.`,
@@ -237,12 +560,22 @@ function AuditIssueCard({
     }
   }
 
+  const canApplyCorrection = correction
+    ? correctionHasChanges(correction)
+    : false;
+
   return (
     <div className="rounded-xl border border-gray-200 bg-white p-4">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <h4 className="text-sm font-semibold text-gray-900">{issue.title}</h4>
         <div className="flex flex-wrap items-center gap-2">
           {isApplied && <Badge tone="green">Correção aplicada</Badge>}
+          {isRejected && (
+            <Badge tone="green" className="gap-1">
+              <FiCheck className="h-3 w-3" />
+              Recomendação rejeitada
+            </Badge>
+          )}
           <Badge tone={severity.tone}>{severity.label}</Badge>
         </div>
       </div>
@@ -286,9 +619,25 @@ function AuditIssueCard({
         </div>
       )}
 
-      {!correction && !isApplied && (
-        <div className="mt-4 flex flex-wrap justify-end gap-2 border-t border-gray-100 pt-3">
-          {issue.rules.length > 0 ? (
+      {!correction && !isApplied && !isRejected && (
+        <div className="mt-4 flex flex-wrap items-center justify-end gap-2 border-t border-gray-100 pt-3">
+          {issue.rules.length === 0 && (
+            <span className="mr-auto text-xs text-gray-500">
+              Sem regras vinculadas para gerar correção.
+            </span>
+          )}
+
+          <Button
+            variant="danger"
+            size="sm"
+            onClick={handleRejectRecommendation}
+            disabled={isGenerating || isApplying}
+          >
+            <FiX className="h-4 w-4" />
+            Rejeitar
+          </Button>
+
+          {issue.rules.length > 0 && (
             <Button
               variant="secondary"
               size="sm"
@@ -298,10 +647,6 @@ function AuditIssueCard({
               <FiCpu className="h-4 w-4" />
               {isGenerating ? "Gerando correção..." : "Gerar correção"}
             </Button>
-          ) : (
-            <span className="text-xs text-gray-500">
-              Sem regras vinculadas para gerar correção.
-            </span>
           )}
         </div>
       )}
@@ -311,6 +656,22 @@ function AuditIssueCard({
           Correção aplicada. Use “Reanalisar regras” para verificar se o
           problema foi resolvido.
         </p>
+      )}
+
+      {isRejected && (
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-green-200 bg-green-50 p-3">
+          <p className="flex items-center gap-2 text-xs text-green-800">
+            <FiCheck className="h-4 w-4 shrink-0" />
+            Recomendação marcada como revisada. Nenhuma correção será aplicada.
+          </p>
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => onStatusChange(null)}
+          >
+            Desfazer
+          </Button>
+        </div>
       )}
 
       {correction && (
@@ -333,30 +694,111 @@ function AuditIssueCard({
           )}
 
           {correction.updates.length === 0 ? (
-            <p className="mt-3 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">
-              A IA não sugeriu alterações automáticas para este problema.
-            </p>
+            <div className="mt-3 rounded-lg border border-amber-200 bg-amber-50 p-3">
+              <p className="text-sm font-medium text-amber-900">
+                A IA não sugeriu alterações automáticas para este problema.
+              </p>
+              <p className="mt-1 text-xs text-amber-800">
+                Explique abaixo qual regra deve prevalecer ou como o hotel
+                quer tratar o caso.
+              </p>
+
+              <Field
+                label="Explicação para a IA"
+                htmlFor={guidanceId}
+                hint="A IA usará essa explicação como decisão oficial para gerar a correção."
+                className="mt-3"
+              >
+                <Textarea
+                  id={guidanceId}
+                  rows={3}
+                  value={guidance}
+                  onChange={(event) => setGuidance(event.target.value)}
+                  placeholder="Ex: Em saídas antecipadas, o hóspede tem direito a reembolso de 70%, retendo multa de 30%."
+                  disabled={
+                    isGeneratingWithGuidance ||
+                    isGenerating ||
+                    isApplying
+                  }
+                />
+              </Field>
+
+              <div className="mt-2 flex justify-end">
+                <Button
+                  size="sm"
+                  onClick={handleGenerateWithGuidance}
+                  disabled={
+                    !guidance.trim() ||
+                    isGeneratingWithGuidance ||
+                    isGenerating ||
+                    isApplying
+                  }
+                >
+                  <FiCpu className="h-4 w-4" />
+                  {isGeneratingWithGuidance
+                    ? "Gerando sugestão..."
+                    : "Gerar sugestão com explicação"}
+                </Button>
+              </div>
+            </div>
           ) : (
             <div className="mt-3 space-y-3">
               {correction.updates.map((update) => (
-                <CorrectionRulePreview key={update.ruleId} update={update} />
+                <CorrectionRulePreview
+                  key={update.ruleId}
+                  update={update}
+                  categories={categories}
+                  disabled={
+                    isApplying || isGenerating || isGeneratingWithGuidance
+                  }
+                  onChange={(patch) =>
+                    updateSuggested(update.ruleId, patch)
+                  }
+                />
               ))}
             </div>
           )}
 
           <div className="mt-4 flex flex-wrap justify-end gap-2 border-t border-green-200/70 pt-3">
+            {correction.updates.length > 0 && (
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={handleGenerateCorrection}
+                disabled={
+                  isGenerating || isApplying || isGeneratingWithGuidance
+                }
+              >
+                <FiRefreshCw
+                  className={cx(
+                    "h-4 w-4",
+                    isGenerating && "animate-spin",
+                  )}
+                />
+                {isGenerating
+                  ? "Gerando sugestão..."
+                  : "Gerar sugestão novamente"}
+              </Button>
+            )}
             <Button
               variant="secondary"
               size="sm"
-              onClick={() => setCorrection(null)}
-              disabled={isApplying}
+              onClick={handleDiscardCorrection}
+              disabled={
+                isApplying || isGenerating || isGeneratingWithGuidance
+              }
             >
               Descartar
             </Button>
             <Button
               size="sm"
               onClick={handleApplyCorrection}
-              disabled={isApplying || correction.updates.length === 0}
+              disabled={
+                isApplying ||
+                isGenerating ||
+                isGeneratingWithGuidance ||
+                !canApplyCorrection
+              }
             >
               {isApplying ? "Aplicando..." : "Aceitar correção"}
             </Button>
@@ -368,18 +810,29 @@ function AuditIssueCard({
 }
 
 function AuditSection({
+  sectionKey,
   title,
   issues,
   tone,
   emptyMessage,
   auditSummary,
+  categories,
+  statuses,
+  onIssueStatusChange,
   onRulesUpdated,
 }: {
+  sectionKey: "conflicts" | "ambiguities";
   title: string;
   issues: IRuleAuditIssue[];
   tone: "red" | "amber";
   emptyMessage: string;
   auditSummary: string;
+  categories: IRuleCategory[];
+  statuses: Record<string, AuditIssueStatus>;
+  onIssueStatusChange: (
+    issueKey: string,
+    status: AuditIssueStatus | null,
+  ) => void;
   onRulesUpdated: () => Promise<void>;
 }) {
   return (
@@ -397,14 +850,23 @@ function AuditSection({
         </p>
       ) : (
         <div className="space-y-3">
-          {issues.map((issue, index) => (
-            <AuditIssueCard
-              key={`${issue.title}-${index}`}
-              issue={issue}
-              auditSummary={auditSummary}
-              onRulesUpdated={onRulesUpdated}
-            />
-          ))}
+          {issues.map((issue, index) => {
+            const issueKey = `${sectionKey}-${index}`;
+
+            return (
+              <AuditIssueCard
+                key={issueKey}
+                issue={issue}
+                auditSummary={auditSummary}
+                categories={categories}
+                status={statuses[issueKey]}
+                onStatusChange={(status) =>
+                  onIssueStatusChange(issueKey, status)
+                }
+                onRulesUpdated={onRulesUpdated}
+              />
+            );
+          })}
         </div>
       )}
     </section>
@@ -429,6 +891,9 @@ export default function BotRulesPage() {
   const [editingRuleId, setEditingRuleId] = useState<number | null>(null);
   const [isAnalyzingRules, setIsAnalyzingRules] = useState(false);
   const [auditResult, setAuditResult] = useState<IRuleAuditResult | null>(null);
+  const [auditIssueStatuses, setAuditIssueStatuses] = useState<
+    Record<string, AuditIssueStatus>
+  >({});
 
   const [formData, setFormData] = useState(EMPTY_FORM);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
@@ -813,6 +1278,7 @@ export default function BotRulesPage() {
     try {
       const result = await api.analyzeBotRules();
       setAuditResult(result);
+      setAuditIssueStatuses({});
     } catch (error) {
       const message =
         error instanceof Error
@@ -824,23 +1290,21 @@ export default function BotRulesPage() {
     }
   }
 
-  async function handleDownloadAuditPdf() {
-    if (!auditResult) return;
+  function updateAuditIssueStatus(
+    issueKey: string,
+    status: AuditIssueStatus | null,
+  ) {
+    setAuditIssueStatuses((current) => {
+      const next = { ...current };
+      if (status) next[issueKey] = status;
+      else delete next[issueKey];
+      return next;
+    });
+  }
 
-    try {
-      await downloadRuleAuditPdf(auditResult);
-      toast.success(
-        "Relatório PDF gerado",
-        "O download do arquivo foi iniciado.",
-      );
-    } catch (error) {
-      toast.error(
-        "Falha ao gerar o PDF",
-        error instanceof Error
-          ? error.message
-          : "Não foi possível gerar o relatório.",
-      );
-    }
+  function closeAuditModal() {
+    setAuditResult(null);
+    setAuditIssueStatuses({});
   }
 
   function openCategoryManager() {
@@ -1044,6 +1508,16 @@ export default function BotRulesPage() {
       rules: uncategorizedRules,
     });
   }
+
+  const auditTotalIssues = auditResult
+    ? auditResult.conflicts.length + auditResult.ambiguities.length
+    : 0;
+  const auditCorrectedIssues = Object.values(auditIssueStatuses).filter(
+    (status) => status === "corrected",
+  ).length;
+  const auditRejectedIssues = Object.values(auditIssueStatuses).filter(
+    (status) => status === "rejected",
+  ).length;
 
   if (isLoading) {
     return (
@@ -1919,7 +2393,7 @@ export default function BotRulesPage() {
 
       <Modal
         open={Boolean(auditResult)}
-        onClose={() => setAuditResult(null)}
+        onClose={closeAuditModal}
         title="Análise das regras pela IA"
         description="Conflitos e pontos de melhoria encontrados nas regras cadastradas."
         size="xl"
@@ -1940,21 +2414,35 @@ export default function BotRulesPage() {
               </p>
             </div>
 
+            <AuditProgress
+              total={auditTotalIssues}
+              corrected={auditCorrectedIssues}
+              rejected={auditRejectedIssues}
+            />
+
             <AuditSection
+              sectionKey="conflicts"
               title="Conflitos encontrados"
               issues={auditResult.conflicts}
               tone="red"
               emptyMessage="Nenhum conflito encontrado."
               auditSummary={auditResult.summary}
+              categories={categories}
+              statuses={auditIssueStatuses}
+              onIssueStatusChange={updateAuditIssueStatus}
               onRulesUpdated={refreshData}
             />
 
             <AuditSection
+              sectionKey="ambiguities"
               title="Pontos que precisam de mais clareza"
               issues={auditResult.ambiguities}
               tone="amber"
               emptyMessage="Nenhum ponto ambíguo encontrado."
               auditSummary={auditResult.summary}
+              categories={categories}
+              statuses={auditIssueStatuses}
+              onIssueStatusChange={updateAuditIssueStatus}
               onRulesUpdated={refreshData}
             />
 
@@ -1973,18 +2461,12 @@ export default function BotRulesPage() {
                 {isAnalyzingRules ? "Reanalisando..." : "Reanalisar regras"}
               </Button>
 
-              <div className="flex flex-wrap justify-end gap-2">
-                <Button onClick={handleDownloadAuditPdf}>
-                  <FiDownload className="h-4 w-4" />
-                  Salvar relatório em PDF
-                </Button>
-                <Button
-                  variant="secondary"
-                  onClick={() => setAuditResult(null)}
-                >
-                  Fechar
-                </Button>
-              </div>
+              <Button
+                variant="secondary"
+                onClick={closeAuditModal}
+              >
+                Fechar
+              </Button>
             </div>
           </div>
         )}

@@ -88,6 +88,7 @@ export function MarkdownEditor({
   placeholder,
   disabled,
   className,
+  initialMode,
 }: {
   id?: string;
   value: string;
@@ -96,10 +97,15 @@ export function MarkdownEditor({
   placeholder?: string;
   disabled?: boolean;
   className?: string;
+  initialMode?: "edit" | "preview";
 }) {
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const [showPreview, setShowPreview] = useState(() =>
-    Boolean(value.trim()),
+    initialMode === "preview"
+      ? true
+      : initialMode === "edit"
+        ? false
+        : Boolean(value.trim()),
   );
 
   function applyFormat(prefix: string, suffix: string, placeholder: string) {

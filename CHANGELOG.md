@@ -8,9 +8,15 @@ Todas as mudanças relevantes do frontend são documentadas aqui.
 
 - Botão “Analisar regras com IA” e modal com resumo, conflitos, evidências,
   ambiguidades e recomendações.
-- Botão para salvar o relatório da análise em PDF.
-- Botão “Gerar correção” por problema, com Antes/Depois inline, aceite,
-  descarte e opção de reanalisar as regras.
+- Botão “Gerar correção” por problema, com Antes/Depois inline, comparação e
+  edição apenas dos campos alterados, aceite, descarte e opção de reanalisar
+  as regras.
+- Botão “Rejeitar recomendação” com status de revisada e edição dos campos
+  sugeridos antes de aceitar a correção.
+- Barra de progresso com contagem de correções, rejeições e pendências na
+  análise.
+- Caixa de explicação para orientar a IA quando não há sugestão automática de
+  correção.
 
 ## [3.1.0] - 2026-12-13
 

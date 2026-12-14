@@ -537,11 +537,12 @@ export class Api {
   async generateRuleCorrection(
     issue: IRuleAuditIssue,
     summary: string,
+    userInstruction?: string,
   ): Promise<IRuleCorrectionResult> {
     try {
       const response = await this.api.post<IRuleCorrectionResult>(
         "bot-rules/ai-correction",
-        { issue, summary },
+        { issue, summary, userInstruction },
         { timeout: 120 * 1000 },
       );
       return response.data;
