@@ -4,6 +4,12 @@ Todas as mudanças relevantes do frontend são documentadas aqui.
 
 ## [Não lançado]
 
+### Corrigido
+
+- Página de conexão não mantém mais o estado “Conectado” quando a API fica
+  indisponível.
+- Sidebar exibe “Backend indisponível” e atualiza o status periodicamente.
+
 ## [3.2.0] - 2026-12-14
 
 ### Adicionado

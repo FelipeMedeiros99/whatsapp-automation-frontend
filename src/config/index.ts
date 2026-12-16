@@ -448,7 +448,9 @@ export class Api {
 
   // --- BOT GLOBAL ---
   async getBotStatus(): Promise<{ enabled: boolean }> {
-    const response = await this.api.get<{ enabled: boolean }>("bot-status/");
+    const response = await this.api.get<{ enabled: boolean }>("bot-status/", {
+      timeout: 8 * 1000,
+    });
     return response.data;
   }
 

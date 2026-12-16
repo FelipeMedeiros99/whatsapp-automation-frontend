@@ -196,6 +196,8 @@ export default function Home() {
         action,
         apiUrl: API_URL,
       });
+      setSnapshot(null);
+      setQrCodeDataUrl(null);
       setError(mapped);
       if (lastErrorCodeRef.current !== mapped.code) {
         lastErrorCodeRef.current = mapped.code;
@@ -264,6 +266,8 @@ export default function Home() {
         action: "connect",
         apiUrl: API_URL,
       });
+      setSnapshot(null);
+      setQrCodeDataUrl(null);
       setError(mapped);
       pushEvent("error", `${mapped.code}: ${mapped.title}`, mapped.technical);
     } finally {
@@ -298,6 +302,8 @@ export default function Home() {
         action: "disconnect",
         apiUrl: API_URL,
       });
+      setSnapshot(null);
+      setQrCodeDataUrl(null);
       setError(mapped);
       pushEvent("error", `${mapped.code}: ${mapped.title}`, mapped.technical);
     } finally {
@@ -322,7 +328,7 @@ export default function Home() {
     }
   }, [diagnostics, error, events, pushEvent, snapshot]);
 
-  const state = snapshot?.state ?? (error ? "error" : "starting");
+  const state = error ? "error" : (snapshot?.state ?? "starting");
   const stateMeta = connectionStateMeta[state];
   const stateAgeSeconds = snapshot
     ? Math.max(0, (Date.now() - Date.parse(snapshot.lastStatusAt)) / 1000)

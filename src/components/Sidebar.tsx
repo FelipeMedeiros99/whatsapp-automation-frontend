@@ -3,7 +3,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   FiChevronLeft,
   FiChevronRight,
@@ -14,6 +14,7 @@ import {
   FiSettings,
   FiTerminal,
   FiUsers,
+  FiWifiOff,
   FiX,
   FiZap,
 } from "react-icons/fi";
@@ -88,6 +89,37 @@ function BotToggle({
   );
 }
 
+function BackendOfflineIndicator({
+  collapsed = false,
+}: {
+  collapsed?: boolean;
+}) {
+  if (collapsed) {
+    return (
+      <div
+        title="Backend indisponível — sem conexão com a API"
+        aria-label="Backend indisponível"
+        className="flex items-center justify-center rounded-lg border border-red-200 bg-red-50 p-2 text-red-600"
+      >
+        <FiWifiOff />
+      </div>
+    );
+  }
+
+  return (
+    <div
+      role="status"
+      className="flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-red-700"
+    >
+      <FiWifiOff className="mt-0.5 h-4 w-4 shrink-0" />
+      <div className="min-w-0">
+        <p className="text-sm font-semibold">Backend indisponível</p>
+        <p className="text-xs text-red-600">Sem conexão com a API.</p>
+      </div>
+    </div>
+  );
+}
+
 export default function Sidebar({
   collapsed,
   onToggle,
@@ -100,13 +132,40 @@ export default function Sidebar({
   const pathname = usePathname();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [botEnabled, setBotEnabled] = useState<boolean | null>(null);
+  const [isBackendOffline, setIsBackendOffline] = useState(false);
   const [isSavingBot, setIsSavingBot] = useState(false);
+  const botStatusInFlight = useRef(false);
 
   useEffect(() => {
-    api
-      .getBotStatus()
-      .then((status) => setBotEnabled(status.enabled))
-      .catch(() => setBotEnabled(null));
+    let cancelled = false;
+
+    async function loadBotStatus() {
+      if (botStatusInFlight.current) return;
+      botStatusInFlight.current = true;
+
+      try {
+        const status = await api.getBotStatus();
+        if (cancelled) return;
+        setBotEnabled(status.enabled);
+        setIsBackendOffline(false);
+      } catch {
+        if (cancelled) return;
+        setBotEnabled(null);
+        setIsBackendOffline(true);
+      } finally {
+        botStatusInFlight.current = false;
+      }
+    }
+
+    void loadBotStatus();
+    const interval = setInterval(() => {
+      void loadBotStatus();
+    }, 10000);
+
+    return () => {
+      cancelled = true;
+      clearInterval(interval);
+    };
   }, []);
 
   useEffect(() => {
@@ -135,6 +194,7 @@ export default function Sidebar({
     try {
       const status = await api.setBotStatus(next);
       setBotEnabled(status.enabled);
+      setIsBackendOffline(false);
       toast.success(
         status.enabled ? "Bot ativado" : "Bot pausado",
         status.enabled
@@ -244,12 +304,16 @@ export default function Sidebar({
             collapsed ? "p-2" : "p-4"
           }`}
         >
-          <BotToggle
-            enabled={botEnabled}
-            saving={isSavingBot}
-            onToggle={toggleBot}
-            collapsed={collapsed}
-          />
+          {isBackendOffline ? (
+            <BackendOfflineIndicator collapsed={collapsed} />
+          ) : (
+            <BotToggle
+              enabled={botEnabled}
+              saving={isSavingBot}
+              onToggle={toggleBot}
+              collapsed={collapsed}
+            />
+          )}
           {!collapsed && (
             <p className="text-center text-xs text-gray-400">
               © 2026 Gree Hotel
@@ -271,13 +335,23 @@ export default function Sidebar({
         </Link>
 
         <div className="flex items-center gap-3">
-          {botEnabled !== null && (
+          {isBackendOffline ? (
             <span
-              title={botEnabled ? "Bot ativo" : "Bot pausado"}
-              className={`h-2.5 w-2.5 rounded-full ${
-                botEnabled ? "bg-green-500" : "bg-red-500"
-              }`}
-            />
+              title="Backend indisponível"
+              aria-label="Backend indisponível"
+              className="text-red-600"
+            >
+              <FiWifiOff className="h-4 w-4" />
+            </span>
+          ) : (
+            botEnabled !== null && (
+              <span
+                title={botEnabled ? "Bot ativo" : "Bot pausado"}
+                className={`h-2.5 w-2.5 rounded-full ${
+                  botEnabled ? "bg-green-500" : "bg-red-500"
+                }`}
+              />
+            )
           )}
           <button
             type="button"
@@ -324,11 +398,15 @@ export default function Sidebar({
             {renderNavigation(false)}
 
             <div className="space-y-3 border-t border-gray-200 p-4">
-              <BotToggle
-                enabled={botEnabled}
-                saving={isSavingBot}
-                onToggle={toggleBot}
-              />
+              {isBackendOffline ? (
+                <BackendOfflineIndicator />
+              ) : (
+                <BotToggle
+                  enabled={botEnabled}
+                  saving={isSavingBot}
+                  onToggle={toggleBot}
+                />
+              )}
               <p className="text-center text-xs text-gray-400">
                 © 2026 Gree Hotel
               </p>
